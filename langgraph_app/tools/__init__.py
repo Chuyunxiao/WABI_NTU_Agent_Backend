@@ -1,12 +1,100 @@
+"""Local stub implementations for MCP clients (Milestone 3).
+
+These lightweight classes let the orchestrator import MCP-client
+facades *today* while external servers are still under development.
+
+The module auto-registers itself and three child sub-modules
+(`nutrition_db`, `vision_api`, `claude_llm`) in ``sys.modules`` so that
+import paths such as
+
+    from langgraph_app.tools.nutrition_db import NutritionDB
+
+continue to work exactly as described in the Implementation Plan.
 """
-Shared tool wrappers for LangGraph Nutrition-Orchestrator.
 
-Exposes factory helpers so the orchestrator can inject or swap
-concrete implementations (e.g., mocks during testing).
-"""
+from __future__ import annotations
 
-from .nutrition_db import NutritionDB, NutritionRecord
-from .vision_api import VisionAPI
-from .claude_llm import ClaudeLLM
+import sys
+from dataclasses import dataclass
+from types import ModuleType
+from typing import Any, Dict, List, Tuple
 
-__all__: list[str] = ["NutritionDB", "NutritionRecord", "VisionAPI", "ClaudeLLM"]
+# --------------------------------------------------------------------------- #
+# nutrition_db stub
+# --------------------------------------------------------------------------- #
+@dataclass
+class NutritionRecord:
+    calories: float
+    protein: float
+    fat: float
+    carbs: float
+    raw: Dict[str, Any] | None = None
+
+
+class NutritionDB:  # noqa: D101 – simple stub
+    _store: Dict[str, NutritionRecord] = {}
+
+    @classmethod
+    def lookup(cls, food_name: str) -> NutritionRecord:
+        """Return a fake nutrition record for *food_name* (demo only)."""
+        return cls._store.get(food_name) or NutritionRecord(
+            calories=100, protein=5, fat=3, carbs=20, raw={"food": food_name}
+        )
+
+    @classmethod
+    def insert(cls, food_name: str, record: NutritionRecord) -> None:
+        """Insert or overwrite *record* keyed by *food_name*."""
+        cls._store[food_name] = record
+
+
+# --------------------------------------------------------------------------- #
+# vision_api stub
+# --------------------------------------------------------------------------- #
+class VisionAPI:  # noqa: D101 – simple stub
+    @staticmethod
+    def detect_food(image: bytes | str) -> List[str]:
+        """Return a hard-coded list of food items detected in *image*."""
+        return ["apple", "banana"]
+
+
+# --------------------------------------------------------------------------- #
+# claude_llm stub
+# --------------------------------------------------------------------------- #
+class ClaudeLLM:  # noqa: D101 – simple stub
+    @staticmethod
+    def complete(prompt: str, *, max_tokens: int | None = None) -> str:
+        """Echo the prompt to emulate an LLM response."""
+        return f"[Stub ClaudeLLM] {prompt}"
+
+
+# --------------------------------------------------------------------------- #
+# dynamic sub-module registration
+# --------------------------------------------------------------------------- #
+def _make_submodule(name: str, symbols: Dict[str, Any]) -> ModuleType:
+    mod = ModuleType(name)
+    mod.__dict__.update(symbols)
+    return mod
+
+
+sys.modules.update(
+    {
+        "langgraph_app.tools.nutrition_db": _make_submodule(
+            "langgraph_app.tools.nutrition_db",
+            {"NutritionDB": NutritionDB, "NutritionRecord": NutritionRecord},
+        ),
+        "langgraph_app.tools.vision_api": _make_submodule(
+            "langgraph_app.tools.vision_api", {"VisionAPI": VisionAPI}
+        ),
+        "langgraph_app.tools.claude_llm": _make_submodule(
+            "langgraph_app.tools.claude_llm", {"ClaudeLLM": ClaudeLLM}
+        ),
+    }
+)
+
+# Re-export public names at package level
+__all__: Tuple[str, ...] = (
+    "NutritionDB",
+    "NutritionRecord",
+    "VisionAPI",
+    "ClaudeLLM",
+)
