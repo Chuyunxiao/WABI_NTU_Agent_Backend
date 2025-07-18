@@ -41,7 +41,11 @@ def cmd_run(args: argparse.Namespace) -> None:
     graph = create_graph()
     state = GraphState(user_input=args.prompt)
     out = graph.invoke(state)  # type: ignore[attr-defined]
-    print(out.agent_response or "<no response>")
+    if isinstance(out, dict):
+        resp = out.get("agent_response")
+    else:
+        resp = out.agent_response
+    print(resp or "<no response>")
 
 
 # --------------------------------------------------------------------------- #
