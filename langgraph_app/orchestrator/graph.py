@@ -65,11 +65,12 @@ def create_graph() -> StateGraph: # type: ignore
     # Core nodes
     sg.add_node("safety", depressive_guard)
 
-    # LLM node
+    # LLM node (LangChain 0.3 style invoke)
     llm = ClaudeLLM()
     def llm_node(state: GraphState) -> GraphState:
         if state.safety_passed:
-            response = llm(state.user_input)
+            # New universal Runnable interface
+            response = llm.invoke(state.user_input)
             state.agent_response = response
         return state
     sg.add_node("llm", llm_node)

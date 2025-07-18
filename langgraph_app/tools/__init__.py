@@ -60,11 +60,42 @@ class VisionAPI:  # noqa: D101 – simple stub
 # --------------------------------------------------------------------------- #
 # claude_llm stub
 # --------------------------------------------------------------------------- #
-class ClaudeLLM:  # noqa: D101 – simple stub
+class ClaudeLLM:  # noqa: D101 – runnable-compatible stub
+    """
+    Minimal LangChain-0.3 style wrapper so orchestrator.graph can call
+    ``llm.invoke`` and friends without hitting AttributeError.
+    """
+
+    # ------------------------------------------------------------------ #
+    # Legacy helper kept for back-compat with earlier milestones
+    # ------------------------------------------------------------------ #
     @staticmethod
     def complete(prompt: str, *, max_tokens: int | None = None) -> str:
         """Echo the prompt to emulate an LLM response."""
         return f"[Stub ClaudeLLM] {prompt}"
+
+    # ------------------------------------------------------------------ #
+    # Runnable interface (sync)
+    # ------------------------------------------------------------------ #
+    def invoke(self, prompt: str, **_kwargs):  # noqa: D401
+        """Return deterministic synchronous reply."""
+        return self.complete(prompt)
+
+    # ------------------------------------------------------------------ #
+    # Runnable interface (async stream)
+    # ------------------------------------------------------------------ #
+    async def astream(self, prompt: str, **_kwargs):
+        """Yield a single echo chunk to satisfy streaming interface."""
+        yield self.complete(prompt)
+
+    # ------------------------------------------------------------------ #
+    # Misc helpers used by some LangChain utilities
+    # ------------------------------------------------------------------ #
+    def __call__(self, prompt: str, **_kwargs):
+        return self.invoke(prompt)
+
+    def batch(self, prompts, **_kwargs):
+        return [self.invoke(p) for p in prompts]
 
 
 # --------------------------------------------------------------------------- #
