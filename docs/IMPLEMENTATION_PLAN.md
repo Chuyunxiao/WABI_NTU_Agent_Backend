@@ -24,9 +24,10 @@ langgraph_app/
 │       ├── prompts.py
 │       └── __init__.py
 │
-├── tools/
-│   ├── nutrition_db.py
-│   └── vision_api.py
+├── mcp_clients/
+│   ├── nutrition_db_client.py
+│   ├── vision_api_client.py
+│   └── claude_llm_client.py
 │
 ├── guardrails/
 │   ├── depressive_check.py
@@ -55,12 +56,13 @@ langgraph_app/
 
 ---
 
-## 3. Milestone 3 – Shared Tools Layer
-* **Folder**: `tools/`
+## 3. Milestone 3 – MCP Client Layer & LLM Integration
+* **Folder**: `mcp_clients/`
 * **Deliverables**
-  * `nutrition_db.py` – abstraction for nutrition lookup & persistence (in-memory dict first).
-  * `vision_api.py` – wrapper for YOLOv8 / MLLM call (returns fake list initially).
-  * Both tools injectable via orchestrator dependency container.
+  * `nutrition_db_client.py` – MCP client for nutrition lookup & persistence service (in-memory default server first).
+  * `vision_api_client.py` – MCP client hitting a food-vision detection MCP server (returns fake list initially).
+  * `claude_llm_client.py` – MCP client proxying AWS Bedrock Claude via `use_mcp_tool`; reads env vars and supports streaming/completed text.
+  * Define MCP tool schemas for each service and ensure orchestrator nodes call them via `use_mcp_tool` / `access_mcp_resource`.
 
 ---
 

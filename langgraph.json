@@ -1,0 +1,7 @@
+{
+  "python_version": "3.11",
+  "dependencies": ["."],
+  "graphs": {
+    "default": "langgraph_app.orchestrator.graph:create_graph"
+  }
+}

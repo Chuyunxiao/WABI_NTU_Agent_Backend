@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import sys
 import subprocess
+import os
+import pathlib
 
 from langgraph_app.orchestrator.graph import create_graph
 from langgraph_app.orchestrator.state import GraphState
@@ -42,6 +44,26 @@ def cmd_run(args: argparse.Namespace) -> None:
     print(out.agent_response or "<no response>")
 
 
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+def _load_dotenv() -> None:
+    """Populate os.environ with variables from a local `.env` file (if present).
+
+    Lines starting with `#` or without an `=` are ignored. Existing environment
+    variables are left untouched to allow CI / prod secrets injection.
+    """
+    env_path = pathlib.Path(".env")
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key, value)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="langgraph_app")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -57,6 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    _load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
     args.func(args)

@@ -44,6 +44,21 @@ The editable install uses `pyproject.toml` at repository root, which pins core d
 
 LangGraph Studio starts an in-memory server on `:2024` and prints a URL. Open it in the browser for step-through debugging.
 
+### MCP Clients (local stubs)
+
+No additional services need to be started before running `langgraph dev`.
+The three external integrations are currently **local stub clients** that
+live in `langgraph_app/mcp_clients/` and are automatically imported by the
+orchestrator:
+
+* `nutrition_db_client.py`
+* `vision_api_client.py`
+* `claude_llm_client.py`
+
+When real MCP servers become available these stub modules will be
+replaced with thin wrappers around `use_mcp_tool` calls, but the startup
+command for developers will remain the same.
+
 ## Project structure (work-in-progress)
 
 ```
@@ -51,11 +66,16 @@ langgraph_app/
 ├── orchestrator/
 │   ├── graph.py          # LangGraph wiring (Milestone 1 complete)
 │   └── state.py          # Typed GraphState dataclass
+├── mcp_clients/          # External-service clients (Milestone 3)
+│   ├── nutrition_db_client.py
+│   ├── vision_api_client.py
+│   └── claude_llm_client.py
 ├── cli.py                # Convenience entry-points (dev / run)
 └── README.md             # You are here
 docs/
 └── IMPLEMENTATION_PLAN.md
 ```
+
 
 ## Next milestones
 
