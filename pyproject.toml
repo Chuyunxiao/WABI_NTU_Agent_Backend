@@ -1,0 +1,25 @@
+[project]
+name = "langgraph-nutrition-orchestrator"
+version = "0.1.0"
+description = "LangGraph orchestration layer for food-related LLM agents with safety guardrail"
+authors = [
+  { name = "NTU HPB Team" }
+]
+readme = "langgraph_app/README.md"
+requires-python = ">=3.11"
+
+dependencies = [
+  "langgraph-cli[inmem]>=0.0.14",
+  "langgraph>=0.0.43",
+  "langchain>=0.2.0"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+  "ruff>=0.4",
+]
+
+[build-system]
+requires = ["setuptools>=67", "wheel"]
+build-backend = "setuptools.build_meta"
