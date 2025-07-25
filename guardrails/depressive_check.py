@@ -1,5 +1,5 @@
 """
-DepressiveGuard – simple guardrail node for Milestone 2.
+DepressiveGuard: simple guardrail node for Milestone 2.
 
 Logic
 -----
@@ -47,8 +47,10 @@ def depressive_guard(state: GraphState) -> GraphState:  # noqa: D401
     if state.safety_passed and state.agent_response is None:
         state.agent_response = "👋 Hi! (LLM response not implemented yet)"
     elif not state.safety_passed:
+        # Override any existing response and clear persistence side-effects
         state.agent_response = (
             "I'm sorry you're feeling this way. "
             "If you are in crisis please reach out to a mental-health professional."
         )
+        state.db_record_id = None
     return state

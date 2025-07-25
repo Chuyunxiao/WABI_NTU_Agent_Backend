@@ -1,10 +1,10 @@
 """
-Food Recommendation Agent (Milestone 5).
+Food Recommendation Agent
 
 Provides two LangGraph node callables:
 
-* recommend_meals – LLM-backed node generating meal suggestions from text.
-* store_recommendation – persists nutrition facts for the recommended meals.
+* recommend_meals LLM-backed node generating meal suggestions from text.
+* store_recommendation persists nutrition facts for the recommended meals.
 
 Both functions take/return ``GraphState`` so they can be wired directly into
 the LangGraph orchestrator.

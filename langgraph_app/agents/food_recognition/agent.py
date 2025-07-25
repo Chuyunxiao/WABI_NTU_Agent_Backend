@@ -1,5 +1,5 @@
 """
-Food Recognition Agent (Milestone 4).
+Food Recognition Agent
 
 Provides two LangGraph node callables:
 
