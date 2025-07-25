@@ -7,7 +7,7 @@ Resolution order:
 2. Otherwise fallback to the local deterministic stub so CI/dev remain
    offline-friendly.
 
-No OpenAI branch - the project is Bedrock-only per .env guidance.
+Bedrock-only.
 
 Primary resolution order:
 1. If ``OPENAI_API_KEY`` is configured and ``langchain-openai`` is
@@ -31,6 +31,23 @@ try:
     import boto3  # type: ignore
 except Exception:  # pragma: no cover
     boto3 = None
+
+import pathlib
+def _load_dotenv_if_present() -> None:
+    env_path = pathlib.Path(".env")
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k, v)
+
+# --------------------------------------------------------------------------- #
+# Load .env before evaluating AWS credential presence
+# --------------------------------------------------------------------------- #
+_load_dotenv_if_present()
 
 
 class _StubClaude:  # noqa: D101 – local fallback
@@ -72,7 +89,25 @@ if _AWS_READY:
             self._model_id = model_id
             self._temperature = temperature
             self._max_tokens = max_tokens
-            self._runtime = boto3.client("bedrock-runtime", region_name=_REGION)
+            # Defer boto3 client creation to avoid sync I/O on import
+            self._runtime: Optional["botocore.client.BaseClient"] = None
+
+        # ------------------------------------------------------------------ #
+        # Private helper to lazily instantiate Bedrock runtime client
+        # ------------------------------------------------------------------ #
+        def _ensure_runtime(self):
+            """
+            Lazily create and cache a synchronous Bedrock `boto3` client.
+
+            The previous implementation returned a `Future` from
+            `run_in_executor`, which breaks downstream `invoke_model` calls.
+            Creating the client synchronously is acceptable because it happens
+            only once on first use.
+            """
+            if self._runtime is None:
+                import boto3  # deferred import for quicker cold-start
+                self._runtime = boto3.client("bedrock-runtime", region_name=_REGION)
+            return self._runtime
 
         # ------------------------------------------------------------------ #
         # Synchronous
@@ -89,7 +124,8 @@ if _AWS_READY:
         # Synchronous
         # ------------------------------------------------------------------ #
         def invoke(self, prompt: str, **_kwargs: Any) -> str:  # noqa: D401
-            resp = self._runtime.invoke_model(
+            rt = self._ensure_runtime()
+            resp = rt.invoke_model(
                 modelId=self._model_id,
                 contentType="application/json",
                 accept="application/json",
@@ -116,8 +152,37 @@ if _AWS_READY:
             return self.invoke(prompt, **kwargs)
 
 else:
-    # Development / CI path
-    from langgraph_app.tools.claude_llm import ClaudeLLM as ClaudeLLM  # type: ignore
+    # Development or when AWS creds missing – relay through `claude-llm` MCP server
+    from typing import Any
+    from langgraph import use_mcp_tool
+
+    class ClaudeLLM:  # type: ignore
+        def __init__(self, *, max_tokens: int = 512, **_: Any) -> None:
+            self._max_tokens = max_tokens
+
+        # Synchronous completion
+        def invoke(self, prompt: str, **_: Any) -> str:  # noqa: D401
+            try:
+                return use_mcp_tool(  # type: ignore
+                    server_name="claude-llm",
+                    tool_name="complete",
+                    arguments={"prompt": prompt, "max_tokens": self._max_tokens},
+                )
+            except Exception as e:
+                raise RuntimeError("claude-llm MCP server unreachable") from e
+
+        # Minimal async stream passthrough
+        async def astream(self, prompt: str, **_: Any):
+            yield self.invoke(prompt)
+
+        # Batch helper for LangChain
+        def batch(self, prompts, **_):
+            return [self.invoke(p) for p in prompts]
+
+        # Legacy call alias
+        def __call__(self, prompt: str, **kw):
+            return self.invoke(prompt, **kw)
+
 
 
 __all__: list[str] = ["ClaudeLLM"]

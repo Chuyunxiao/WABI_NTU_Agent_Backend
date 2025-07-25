@@ -117,3 +117,32 @@ langgraph_app/
 ---
 
 *End of Plan*
+<!-- ------------------------------------------------------------------- -->
+## Current TODO Breakdown (2025-07-22)
+
+The following incremental tasks will be implemented over several commits to move from the skeleton graph to a functional multi-branch orchestrator that:
+
+* appends user messages to chat history  
+* routes by intent (text → recommendation branch, image → recognition branch)  
+* employs a post-LLM safety guard  
+* persists/returns structured results
+
+1. **Graph plumbing**
+   1. Add `append_history` node – pushes `user_input` into `chat_history`.
+   2. Wire `START → append_history → router`.
+   3. Implement / register `route_intent` node (already placeholder) returning `recognition | recommendation | exit`.
+2. **Recognition branch**
+   1. Register `detect_food` (vision) and `store_entry` (DB) nodes.
+   2. Edges: `detect_food → store_entry → output`.
+3. **Recommendation branch**
+   1. Register `llm_node` and downstream `post_guard`.
+   2. Add `db_write_reco` persistence node.
+   3. Edges: `llm_node → post_guard → db_write_reco → output`.
+4. **Safety guard**
+   * Keep depressive guard as post-model hook; set `agent_response` override on failure.
+5. **CLI & harness**
+   * Update `cli.py run` to wrap text prompt in `HumanMessage`, set both `user_input` and initial `chat_history`.
+6. **Tests**
+   * Unit tests for new nodes, routing, and branches using stubs.
+
+This section will be kept up-to-date as tasks are completed.

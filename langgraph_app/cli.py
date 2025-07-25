@@ -1,8 +1,6 @@
 """
 Simple CLI entry points for the LangGraph nutrition-orchestrator skeleton.
 
-Milestone 1 exposes two sub-commands:
-
 * `dev` convenience wrapper for `langgraph dev`
 * `run` invoke the graph once with a dummy text prompt
 
@@ -20,14 +18,43 @@ import subprocess
 import os
 import pathlib
 
+
+def _load_dotenv() -> None:
+    """Populate os.environ with variables from a local `.env` file (if present).
+
+    Must run *before* importing modules that look for AWS creds (e.g.,
+    ClaudeLLM). Lines starting with `#` or without `=` are ignored; existing
+    env vars are preserved so injected secrets win over `.env`.
+    """
+    env_path = pathlib.Path(".env")
+    if not env_path.is_file():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key, value)
+
+
+# Ensure credentials are loaded before Bedrock client resolution
+_load_dotenv()
+
 from langgraph_app.orchestrator.graph import create_graph
 from langgraph_app.orchestrator.state import GraphState
+from langchain_core.messages import HumanMessage
 
 
 def cmd_dev(_: argparse.Namespace) -> None:
-    """Launch `langgraph dev` if the CLI is installed, else print help."""
+    """Launch `langgraph dev` with sensible defaults for local Studio."""
     try:
-        subprocess.run(["langgraph", "dev"], check=True)
+        # Propagate current env so credentials (AWS etc.) still work
+        env = os.environ.copy()
+        # Prevent 403 unauthenticated calls in the browser – switch to local mode
+        env.setdefault("LANGCHAIN_API_KEY", "skip")
+        # Ensure graph events stream to UI unless the user explicitly disables
+        env.setdefault("LANGSMITH_TRACES", "1")
+        subprocess.run(["langgraph", "dev"], check=True, env=env)
     except FileNotFoundError:
         print(
             "langgraph CLI not found. Install with:\n"
@@ -39,7 +66,11 @@ def cmd_dev(_: argparse.Namespace) -> None:
 def cmd_run(args: argparse.Namespace) -> None:
     """Run a single-cycle invocation of the graph with provided input."""
     graph = create_graph()
-    state = GraphState(user_input=args.prompt)
+    # Provide both raw input and initial chat history for downstream nodes
+    state = GraphState(
+        user_input=args.prompt,
+        chat_history=[HumanMessage(content=args.prompt)],
+    )
     out = graph.invoke(state)  # type: ignore[attr-defined]
     if isinstance(out, dict):
         resp = out.get("agent_response")
@@ -49,23 +80,8 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# helpers
+# helpers (placeholder – _load_dotenv defined at top)
 # --------------------------------------------------------------------------- #
-def _load_dotenv() -> None:
-    """Populate os.environ with variables from a local `.env` file (if present).
-
-    Lines starting with `#` or without an `=` are ignored. Existing environment
-    variables are left untouched to allow CI / prod secrets injection.
-    """
-    env_path = pathlib.Path(".env")
-    if not env_path.is_file():
-        return
-    for line in env_path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key, value)
 
 
 def build_parser() -> argparse.ArgumentParser:
