@@ -5,7 +5,7 @@ description = "LangGraph orchestration layer for food-related LLM agents with sa
 authors = [
   { name = "NTU HPB Team" }
 ]
-readme = "langgraph_app/README.md"
+readme = "README.md"
 requires-python = ">=3.11"
 
 dependencies = [
@@ -25,3 +25,6 @@ dev = [
 [build-system]
 requires = ["setuptools>=67", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["guardrails", "langgraph_app"]
