@@ -1,0 +1,117 @@
+Search Address: Orchard Rd, Singapore
+Coordinates: Latitude 1.3048205, Longitude 103.8321984
+Search Radius: 800 meters
+User Preference: I want some Chinese food
+
+Based on your preferences, here are 3 recommended restaurants:
+
+1. Sinpopo Brand Restaurant @ TANGS
+   Address: 310 Orchard Rd, #02-22/27/29 Tang Plaza, Singapore
+   Postal Code: Unknown
+   Distance: 80.7 meters
+   Source: google_map
+   Google Rating: 4.2
+   Price Level: Unknown
+   Menu Source: Tavily 🌐
+   Total Score: 18.5 (Distance: 9.8, Source: 1.6800000000000002, Preference Match: 3.5 = Cuisine 2.0 + Taste 0.0 + Dietary 1.5, Price Match: 0.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Har jeong kai wings ≈ meal_total (100% match)
+        Calories: 274.25 kcal, Protein: 16.09 g, Carbs: 33.25 g, Fat: 8.72 g
+        → Health Assessment: ✅ Healthy
+      - Bak kut teh ≈ meal_total (100% match)
+        Calories: 365.51 kcal, Protein: 22.68 g, Carbs: 43.62 g, Fat: 10.62 g
+        → Health Assessment: ✅ Healthy
+      - Crab bee hoon ≈ meal_total (100% match)
+        Calories: 554.64 kcal, Protein: 18.189999999999998 g, Carbs: 99.16 g, Fat: 8.6 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - Ayam bakar ≈ meal_total (100% match)
+        Calories: 616.03 kcal, Protein: 32.19 g, Carbs: 66.95 g, Fat: 23.08 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - Assam sambal prawns ≈ meal_total (100% match)
+        Calories: 1152.0 kcal, Protein: 27.259999999999998 g, Carbs: 237.38000000000002 g, Fat: 11.2 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - Auntie mei salted vegetable soup ≈ meal_total (100% match)
+        Calories: 1240.98 kcal, Protein: 47.72 g, Carbs: 231.59 g, Fat: 13.5 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - Beef cheek rendang ≈ meal_total (100% match)
+        Calories: 1347.23 kcal, Protein: 49.08 g, Carbs: 238.42000000000002 g, Fat: 22.78 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - Croissant ≈ meal_total (100% match)
+        Calories: 2000.69 kcal, Protein: 40.33 g, Carbs: 263.81 g, Fat: 98.38 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+
+2. StraitsKitchen
+   Address: 10 Scotts Rd, Grand Hyatt, Singapore
+   Postal Code: Unknown
+   Distance: 208.6 meters
+   Source: google_map
+   Google Rating: 4.3
+   Price Level: Expensive
+   Menu Source: Tavily 🌐
+   Total Score: 18.3 (Distance: 9.6, Source: 1.72, Preference Match: 3.5 = Cuisine 2.0 + Taste 0.0 + Dietary 1.5, Price Match: 0.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Chilli crab ≈ meal_total (100% match)
+        Calories: 254.19 kcal, Protein: 9.65 g, Carbs: 38.67 g, Fat: 5.31 g
+        → Health Assessment: ✅ Healthy
+      - Cereal ≈ meal_total (100% match)
+        Calories: 295.89 kcal, Protein: 10.410000000000002 g, Carbs: 42.41 g, Fat: 10.26 g
+        → Health Assessment: ✅ Healthy
+      - Breakfast buffet ≈ meal_total (100% match)
+        Calories: 344.85 kcal, Protein: 12.0 g, Carbs: 61.0 g, Fat: 7.5 g
+        → Health Assessment: ✅ Healthy
+      - Butter chicken ≈ meal_total (100% match)
+        Calories: 467.21 kcal, Protein: 21.060000000000002 g, Carbs: 63.28 g, Fat: 14.129999999999999 g
+        → Health Assessment: ✅ Healthy
+      - Cheese platter ≈ meal_total (100% match)
+        Calories: 744.72 kcal, Protein: 11.0 g, Carbs: 86.0 g, Fat: 41.0 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+
+3. Poulet + Brasserie - ION Orchard
+   Address: 2 Orchard Turn, #B3-21 ION Orchard, Singapore
+   Postal Code: Unknown
+   Distance: 88.8 meters
+   Source: google_map
+   Google Rating: 4.8
+   Price Level: Moderate
+   Menu Source: Tavily 🌐
+   Total Score: 17.7 (Distance: 9.8, Source: 1.92, Preference Match: 3.0 = Cuisine 0.0 + Taste 1.5 + Dietary 1.5, Price Match: 0.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Duck ≈ meal_total (100% match)
+        Calories: 206.92 kcal, Protein: 5.25 g, Carbs: 47.32 g, Fat: 0.0 g
+        → Health Assessment: ✅ Healthy
+      - All-natural chickens ≈ meal_total (100% match)
+        Calories: 212.67000000000002 kcal, Protein: 16.740000000000002 g, Carbs: 31.6 g, Fat: 1.97 g
+        → Health Assessment: ✅ Healthy
+      - Chicken ≈ meal_total (100% match)
+        Calories: 244.77 kcal, Protein: 17.0 g, Carbs: 42.0 g, Fat: 1.0 g
+        → Health Assessment: ✅ Healthy
+      - Delicious food ≈ meal_total (100% match)
+        Calories: 323.15 kcal, Protein: 4.74 g, Carbs: 75.58 g, Fat: 0.97 g
+        → Health Assessment: ✅ Healthy
+      - Burger ≈ meal_total (100% match)
+        Calories: 640.16 kcal, Protein: 33.0 g, Carbs: 39.99 g, Fat: 40.0 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+      - 4 delicious sauces ≈ meal_total (100% match)
+        Calories: 702.8 kcal, Protein: 36.74 g, Carbs: 81.6 g, Fat: 25.96 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit

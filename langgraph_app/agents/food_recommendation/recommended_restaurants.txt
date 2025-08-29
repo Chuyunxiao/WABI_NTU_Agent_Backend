@@ -1,0 +1,100 @@
+Search Address: 1 Geylang Serai, Singapore 402001
+Coordinates: Latitude 1.3167284, Longitude 103.8982767
+Search Radius: 1000 meters
+User Preference: I want to eat Chinese food, and I also want spicy food. It would be best if it could be cheaper.
+
+Based on your preferences, here are 3 recommended restaurants:
+
+1. Chilli Padi Nonya Restaurant
+   Address: 11 Joo Chiat Pl, #01-03, Singapore
+   Postal Code: Unknown
+   Distance: 420.0 meters
+   Source: google_map
+   Google Rating: 4.2
+   Price Level: Moderate
+   Menu Source: Tavily 🌐
+   Total Score: 21.8 (Distance: 9.2, Source: 1.6800000000000002, Preference Match: 5.0 = Cuisine 2.0 + Taste 1.5 + Dietary 1.5, Price Match: 1.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Cabbage roll ≈ meal_total (100% match)
+        Calories: 282.65999999999997 kcal, Protein: 7.74 g, Carbs: 58.6 g, Fat: 1.46 g
+        → Health Assessment: ✅ Healthy
+      - Chendol ≈ meal_total (100% match)
+        Calories: 317.67 kcal, Protein: 16.240000000000002 g, Carbs: 48.6 g, Fat: 6.47 g
+        → Health Assessment: ✅ Healthy
+      - Bakwan soup ≈ meal_total (100% match)
+        Calories: 340.9 kcal, Protein: 12.01 g, Carbs: 66.0 g, Fat: 2.0 g
+        → Health Assessment: ✅ Healthy
+      - Almond longan dessert ≈ meal_total (100% match)
+        Calories: 342.42 kcal, Protein: 16.740000000000002 g, Carbs: 48.6 g, Fat: 9.47 g
+        → Health Assessment: ✅ Healthy
+      - Babi ponteh ≈ meal_total (100% match)
+        Calories: 342.44 kcal, Protein: 15.59 g, Carbs: 49.64 g, Fat: 7.46 g
+        → Health Assessment: ✅ Healthy
+      - Chicken pongteh ≈ meal_total (100% match)
+        Calories: 435.83000000000004 kcal, Protein: 14.49 g, Carbs: 68.16 g, Fat: 10.4 g
+        → Health Assessment: ✅ Healthy
+      - Beef rendang ≈ meal_total (100% match)
+        Calories: 453.62999999999994 kcal, Protein: 31.5 g, Carbs: 49.4 g, Fat: 12.9 g
+        → Health Assessment: ✅ Healthy
+      - Assam fish ≈ meal_total (100% match)
+        Calories: 456.43 kcal, Protein: 19.310000000000002 g, Carbs: 80.1 g, Fat: 7.02 g
+        → Health Assessment: ✅ Healthy
+      - Chicken curry ≈ meal_total (100% match)
+        Calories: 755.3000000000001 kcal, Protein: 47.64 g, Carbs: 54.62 g, Fat: 38.81 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit
+
+2. PUTIEN SingPost Centre
+   Address: 10 Eunos Rd 8, #03-106 Singapore Post Centre, Singapore
+   Postal Code: Unknown
+   Distance: 570.1 meters
+   Source: google_map
+   Google Rating: 4.7
+   Price Level: Moderate
+   Menu Source: Tavily 🌐
+   Total Score: 21.7 (Distance: 8.9, Source: 1.8800000000000001, Preference Match: 5.0 = Cuisine 2.0 + Taste 1.5 + Dietary 1.5, Price Match: 1.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Braised bamboo shoot ≈ meal_total (100% match)
+        Calories: 215.25 kcal, Protein: 6.74 g, Carbs: 37.61 g, Fat: 4.97 g
+        → Health Assessment: ✅ Healthy
+      - Braised homemade bean curd ≈ meal_total (100% match)
+        Calories: 219.74 kcal, Protein: 7.220000000000001 g, Carbs: 32.89 g, Fat: 6.75 g
+        → Health Assessment: ✅ Healthy
+      - Braised bean curd with chinese cabbage-s ≈ meal_total (100% match)
+        Calories: 273.82 kcal, Protein: 12.780000000000001 g, Carbs: 38.38 g, Fat: 6.46 g
+        → Health Assessment: ✅ Healthy
+      - Braised bean curd with chinese cabbage ≈ meal_total (100% match)
+        Calories: 275.45 kcal, Protein: 12.66 g, Carbs: 29.220000000000002 g, Fat: 11.620000000000001 g
+        → Health Assessment: ✅ Healthy
+
+3. Guan Hoe Soon Restaurant
+   Address: 200 Joo Chiat Rd, #01-01, Singapore
+   Postal Code: Unknown
+   Distance: 547.1 meters
+   Source: google_map
+   Google Rating: 3.9
+   Price Level: Moderate
+   Menu Source: Tavily 🌐
+   Total Score: 21.5 (Distance: 8.9, Source: 1.56, Preference Match: 5.0 = Cuisine 2.0 + Taste 1.5 + Dietary 1.5, Price Match: 1.0)
+   Tavily Menu Items:
+   Nutritional Information for Dishes:
+      - Ayam ≈ meal_total (100% match)
+        Calories: 361.84999999999997 kcal, Protein: 6.0 g, Carbs: 83.0 g, Fat: 0.0 g
+        → Health Assessment: ✅ Healthy
+      - Beer ≈ meal_total (100% match)
+        Calories: 404.37 kcal, Protein: 14.74 g, Carbs: 79.6 g, Fat: 2.4699999999999998 g
+        → Health Assessment: ✅ Healthy
+      - Beef rendang ≈ meal_total (100% match)
+        Calories: 453.62999999999994 kcal, Protein: 31.5 g, Carbs: 49.4 g, Fat: 12.9 g
+        → Health Assessment: ✅ Healthy
+      - Ayam curry ≈ meal_total (100% match)
+        Calories: 471.4 kcal, Protein: 23.9 g, Carbs: 51.5 g, Fat: 17.3 g
+        → Health Assessment: ✅ Healthy
+      - Ayam goreng ≈ meal_total (100% match)
+        Calories: 863.7499999999999 kcal, Protein: 103.51 g, Carbs: 41.93 g, Fat: 31.0 g
+        → Health Assessment: ⚠️ Not Healthy
+        ✖ Reasons:
+           - Calories exceed 500 kcal limit

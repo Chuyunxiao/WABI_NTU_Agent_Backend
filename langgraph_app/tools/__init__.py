@@ -129,3 +129,10 @@ __all__: Tuple[str, ...] = (
     "VisionAPI",
     "ClaudeLLM",
 )
+def use_mcp_tool(server_name: str, tool_name: str = None, arguments: dict | None = None):
+    """
+    Temporary stub for MCP tool invocation.
+    Currently just logs the call. Replace with real MCP server integration later.
+    """
+    print(f"[use_mcp_tool stub] server={server_name}, tool={tool_name}, args={arguments}")
+    return {"status": "stubbed", "server": server_name, "tool": tool_name, "args": arguments}

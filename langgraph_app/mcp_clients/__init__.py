@@ -1,28 +1,124 @@
-"""
-MCP Clients package (Milestone 3).
+"""Updated MCP clients with real VisionAPI implementation.
 
-For the transition period this package simply re-exports the existing
-local stub implementations that live in ``langgraph_app.tools``.  Once
-real MCP servers are available the underlying imports can be swapped
-without touching the orchestrator code.
+The VisionAPI now uses OpenAI GPT-4o for real food detection,
+while NutritionDB and ClaudeLLM remain as stubs for now.
 
-Exported names
---------------
-* NutritionDB, NutritionRecord – nutrition service client
-* VisionAPI                      – food-vision service client
-* ClaudeLLM                      – Bedrock Claude client
+The module auto-registers itself and three child sub-modules
+(`nutrition_db`, `vision_api`, `claude_llm`) in ``sys.modules`` so that
+import paths such as
+
+    from langgraph_app.mcp_clients import VisionAPI
+
+continue to work exactly as described in the Implementation Plan.
 """
 
 from __future__ import annotations
 
-# Re-export current in-process stubs
-from langgraph_app.tools.claude_llm import ClaudeLLM
-from langgraph_app.tools.nutrition_db import NutritionDB, NutritionRecord
-from langgraph_app.tools.vision_api import VisionAPI
+import sys
+from dataclasses import dataclass
+from types import ModuleType
+from typing import Any, Dict, List, Tuple
 
-__all__: list[str] = [
+# Import the real VisionAPI implementation
+#from .vision_api import VisionAPI
+from .vision_api_client import VisionAPI
+# --------------------------------------------------------------------------- #
+# nutrition_db stub (unchanged)
+# --------------------------------------------------------------------------- #
+@dataclass
+class NutritionRecord:
+    calories: float
+    protein: float
+    fat: float
+    carbs: float
+    raw: Dict[str, Any] | None = None
+
+
+class NutritionDB:  # noqa: D101 — simple stub
+    _store: Dict[str, NutritionRecord] = {}
+
+    @classmethod
+    def lookup(cls, food_name: str) -> NutritionRecord:
+        """Return a fake nutrition record for *food_name* (demo only)."""
+        return cls._store.get(food_name) or NutritionRecord(
+            calories=100, protein=5, fat=3, carbs=20, raw={"food": food_name}
+        )
+
+    @classmethod
+    def insert(cls, food_name: str, record: NutritionRecord) -> None:
+        """Insert or overwrite *record* keyed by *food_name*."""
+        cls._store[food_name] = record
+
+
+# --------------------------------------------------------------------------- #
+# claude_llm stub (unchanged)
+# --------------------------------------------------------------------------- #
+class ClaudeLLM:  # noqa: D101 — runnable-compatible stub
+    """
+    Minimal LangChain-0.3 style wrapper so orchestrator.graph can call
+    ``llm.invoke`` and friends without hitting AttributeError.
+    """
+
+    # ------------------------------------------------------------------ #
+    # Legacy helper kept for back-compat with earlier milestones
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def complete(prompt: str, *, max_tokens: int | None = None) -> str:
+        """Echo the prompt to emulate an LLM response."""
+        return f"[Stub ClaudeLLM] {prompt}"
+
+    # ------------------------------------------------------------------ #
+    # Runnable interface (sync)
+    # ------------------------------------------------------------------ #
+    def invoke(self, prompt: str, **_kwargs):  # noqa: D401
+        """Return deterministic synchronous reply."""
+        return self.complete(prompt)
+
+    # ------------------------------------------------------------------ #
+    # Runnable interface (async stream)
+    # ------------------------------------------------------------------ #
+    async def astream(self, prompt: str, **_kwargs):
+        """Yield a single echo chunk to satisfy streaming interface."""
+        yield self.complete(prompt)
+
+    # ------------------------------------------------------------------ #
+    # Misc helpers used by some LangChain utilities
+    # ------------------------------------------------------------------ #
+    def __call__(self, prompt: str, **_kwargs):
+        return self.invoke(prompt)
+
+    def batch(self, prompts, **_kwargs):
+        return [self.invoke(p) for p in prompts]
+
+
+# --------------------------------------------------------------------------- #
+# dynamic sub-module registration
+# --------------------------------------------------------------------------- #
+def _make_submodule(name: str, symbols: Dict[str, Any]) -> ModuleType:
+    mod = ModuleType(name)
+    mod.__dict__.update(symbols)
+    return mod
+
+
+sys.modules.update(
+    {
+        "langgraph_app.mcp_clients.nutrition_db": _make_submodule(
+            "langgraph_app.mcp_clients.nutrition_db",
+            {"NutritionDB": NutritionDB, "NutritionRecord": NutritionRecord},
+        ),
+        "langgraph_app.mcp_clients.vision_api": _make_submodule(
+            "langgraph_app.mcp_clients.vision_api", {"VisionAPI": VisionAPI}
+        ),
+        "langgraph_app.mcp_clients.claude_llm": _make_submodule(
+            "langgraph_app.mcp_clients.claude_llm", {"ClaudeLLM": ClaudeLLM}
+        ),
+    }
+)
+
+# Re-export public names at package level
+__all__: Tuple[str, ...] = (
     "NutritionDB",
-    "NutritionRecord",
+    "NutritionRecord", 
     "VisionAPI",
     "ClaudeLLM",
-]
+)

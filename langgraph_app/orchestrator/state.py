@@ -1,15 +1,16 @@
 """
 GraphState dataclass for the LangGraph nutrition-orchestrator.
 
-Milestone 1: core state schema (no business logic yet).
+Milestone 1: core state schema with multi-turn conversation support.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Literal, Optional
-
 from langchain_core.messages import BaseMessage
+
+
 
 
 @dataclass
@@ -36,9 +37,27 @@ class GraphState:
     """
 
     chat_history: List[BaseMessage] = field(default_factory=list)
-    user_input: Any = None
+    # user_input: Any = None
     safety_passed: Optional[bool] = None
     intent: Optional[Literal["recognition", "recommendation", "exit"]] = None
     nutrition_facts: Optional[Dict[str, Any]] = None
     db_record_id: Optional[str] = None
-    agent_response: Optional[str] = None
+    # agent_response: Optional[str] = None
+    # ▶ 放宽类型，允许 dict
+    agent_response: Optional[Any] = None
+
+    # ▶ 与新 agent.py 对齐的输出字段
+    location: Optional[Dict[str, Any]] = None
+    recommended_restaurants: Optional[List[Dict[str, Any]]] = None
+
+    # ▶ 错误透传（run_with_graph_state 失败时便于 Studio/日志显示）
+    error: Optional[str] = None
+
+    user_input: Optional[Any] = None
+    # chat_history: List[BaseMessage] = field(default_factory=list)
+    # agent_response: Optional[str] = None
+    # nutrition_facts: Optional[Dict[str, Any]] = None
+    # intent: Optional[str] = None
+    # db_record_id: Optional[str] = None
+    processed_message_count: int = 0  # 这个字段很重要
+    # safety_passed: Optional[bool] = None
