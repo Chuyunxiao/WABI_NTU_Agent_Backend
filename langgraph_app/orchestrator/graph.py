@@ -33,7 +33,7 @@ from .state import GraphState
 from langgraph_app.agents.food_recognition.agent import detect_food, store_entry
 from langgraph_app import route_intent
 from langgraph_app.agents.food_recommendation import agent as reco_agent
-# from guardrails.depressive_check import depressive_guard  # Uncomment when ready
+from guardrails.depressive_check import depressive_guard
 
 if TYPE_CHECKING:
     from langgraph.graph import StateGraph, END, START
@@ -404,8 +404,13 @@ def simple_output_for_testing(state: GraphState) -> GraphState:
 
 # Functions from second file (保持不变)
 def noop_guard(state: GraphState) -> GraphState:
-    """No-op guard placeholder"""
-    state.safety_passed = True
+    # start check user input
+    depressive_guard(state)
+
+    if not getattr(state, "safety_passed", True):
+        # Append a message indicating the guard result
+        ai_message = AIMessage(content=state.agent_response)
+        state.chat_history.append(ai_message)
     return state
 
 
@@ -669,7 +674,17 @@ def create_graph_fixed() -> StateGraph:
     # Edge connections
     sg.add_edge(START, "force_reset")
     sg.add_edge("force_reset", "append_history")
-    sg.add_edge("append_history", "router")
+    sg.add_edge("append_history", "post_guard")
+
+    # post_guard 分支
+    sg.add_conditional_edges(
+        "post_guard",
+        lambda s: getattr(s, "safety_passed", True),
+        {
+            True: "router",
+            False: "to_dict"
+        },
+    )
 
     # Conditional routing
     sg.add_conditional_edges(
@@ -678,22 +693,21 @@ def create_graph_fixed() -> StateGraph:
         {
             "recognition": "detect_food",
             "recommendation": "coerce_reco_input",
-            "exit": "post_guard",
+            "exit": "to_dict",
         },
     )
 
     # Recognition flow
     sg.add_edge("detect_food", "store_entry")
     sg.add_edge("store_entry", "simple_output")
-    sg.add_edge("simple_output", "post_guard")
+    sg.add_edge("simple_output", "to_dict")
     
     # Recommendation flow
     sg.add_edge("coerce_reco_input", "food_reco")
     sg.add_edge("food_reco", "finalize_output")
-    sg.add_edge("finalize_output", "post_guard")
+    sg.add_edge("finalize_output", "to_dict")
     
-    # All paths converge at post_guard -> to_dict -> END
-    sg.add_edge("post_guard", "to_dict")
+    # All paths converge at to_dict -> END
     sg.add_edge("to_dict", END)
 
     return sg.compile()
