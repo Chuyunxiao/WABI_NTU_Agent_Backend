@@ -33,7 +33,8 @@ from .state import GraphState
 from langgraph_app.agents.food_recognition.agent import detect_food, store_entry
 from langgraph_app import route_intent
 from langgraph_app.agents.food_recommendation import agent as reco_agent
-from guardrails.depressive_check import depressive_guard
+#from guardrails.depressive_check import depressive_guard
+from langgraph_app.guardrails.depressive_check import depressive_guard
 
 if TYPE_CHECKING:
     from langgraph.graph import StateGraph, END, START
