@@ -40,6 +40,7 @@ To run the **food recommendation** component, you’ll need to place the followi
 
 ```bash
 langgraph_app/agents/food_recommendation/wabi_usda_hpb_database_full.feather
+```
 
 **Note**: This file is **not included in the repository**. You will need to request it separately.
 
