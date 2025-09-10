@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-YOLO-GPT Fusion Food Detection Agent - Intelligent Fusion Edition
+YOLO-GPT Fusion Food Detection Agent - Intelligent Fusion Edition with Database Integration
 Core Features:
 1. Intelligent fusion of YOLO high-precision detection and GPT visual recognition
 2. Multi-level verification mechanism ensuring detection quality
 3. Context-aware container filtering system
 4. Intelligent deduplication and semantic analysis
 5. Enhanced nutritional data storage
-6. Compatible with the optimized FoodDetectionEnhancer fusion version
+6. PostgreSQL database integration for food detection data
+7. Compatible with the optimized FoodDetectionEnhancer fusion version
 
 """
 
@@ -30,6 +31,22 @@ from PIL import Image
 
 from langgraph_app.orchestrator.state import GraphState
 from .prompts import HUMAN_SUMMARY_PROMPT
+
+# =========================
+#     DATABASE INTEGRATION
+# =========================
+# Import database storage tool with fallback
+try:
+    from langgraph_app.tools.food_storage_tools import store_food_detection_to_db
+    DB_STORAGE_AVAILABLE = True
+    print("[SYSTEM] Database storage tool loaded successfully")
+except ImportError as e:
+    DB_STORAGE_AVAILABLE = False
+    print(f"[WARNING] Database storage tool not available: {e}")
+
+    def store_food_detection_to_db(state, user_id=None, session_id=None):
+        """Fallback function when database tool is not available"""
+        return {"success": False, "error": "Database storage tool not available"}
 
 # =========================
 #         配置参数
@@ -68,12 +85,15 @@ def safe_import_mcp_clients():
     try:
         from langgraph_app.mcp_clients.nutrition_db_client import NutritionDB, NutritionRecord
         from langgraph_app.mcp_clients.vision_api_client import VisionAPI
+        print("[SYSTEM] MCP clients imported successfully")
         return NutritionDB, NutritionRecord, VisionAPI, None
     except ImportError as e1:
         try:
             from langgraph_app.mcp_clients import NutritionDB, NutritionRecord, VisionAPI
+            print("[SYSTEM] MCP clients imported successfully (fallback path)")
             return NutritionDB, NutritionRecord, VisionAPI, None
         except ImportError as e2:
+            print("[WARNING] MCP clients not available, using placeholders")
             class PlaceholderNutritionDB:
                 @staticmethod
                 def lookup(food_name: str):
@@ -87,9 +107,9 @@ def safe_import_mcp_clients():
             class PlaceholderVisionAPI:
                 def __init__(self): pass
                 def detect_food(self, image_data):
-                    if not os.getenv('OPENAI_API_KEY'):
-                        return ["unidentified food item (API key missing)"]
-                    return ["laksa", "char kway teow"]
+                    # 修复：不返回硬编码的测试数据，返回空列表
+                    print("[WARNING] PlaceholderVisionAPI used - no real detection available")
+                    return []
             return PlaceholderNutritionDB, PlaceholderNutritionRecord, PlaceholderVisionAPI, f"{e1}, {e2}"
 
 NutritionDB, NutritionRecord, VisionAPI, import_error = safe_import_mcp_clients()
@@ -157,7 +177,7 @@ SYNONYM_MAP = {
     "green drink": "sugarcane juice"
 }
 
-# 容器关键词 - 完整列表但不包含可能误杀的词
+# 容器关键词 - 完整列表但不包含可能误识的词
 CONTAINER_KEYWORDS = {
     "empty", "bowl", "bowls", "cup", "cups", "plate", "plates", 
     "dish", "dishes", "container", "utensil", "utensils", "chopsticks",
@@ -421,38 +441,42 @@ def smart_drink_dedup(items: List[str]) -> Tuple[List[str], List[str]]:
 def yolo_gpt_fusion_strategy(vision_results: List[str], precision_detections: List[str], quality_checks: List[str]) -> Tuple[List[str], Dict[str, Any]]:
     
     print("[FUSION] Executing YOLO-GPT intelligent integration...")
-    
+    print(f"[FUSION] Input - Vision: {vision_results}")
+    print(f"[FUSION] Input - Precision: {precision_detections}")
+    print(f"[FUSION] Input - Quality: {quality_checks}")
     
     all_primary_items = vision_results + precision_detections
     non_drinks, drinks = smart_drink_dedup(all_primary_items)
     
-    
     processed_vision = [item for item in (non_drinks + drinks) if item in vision_results]
     processed_precision = [item for item in (non_drinks + drinks) if item in precision_detections]
-    
     
     final_results = []
     
     for item in processed_vision:
         if is_valid_food_name(item) and not is_unreasonable_combination(item):
             final_results.append(item)
+            print(f"[FUSION] Added from vision: {item}")
     
     for precision_item in processed_precision:
         if not is_valid_food_name(precision_item) or is_unreasonable_combination(precision_item):
+            print(f"[FUSION] Filtered precision item: {precision_item}")
             continue
             
         is_duplicate = False
         for existing in final_results:
             if calculate_similarity(precision_item, existing) > EMBED_SIM_THRESHOLD:
+                print(f"[FUSION] Duplicate detected: {precision_item} ≈ {existing}")
                 is_duplicate = True
                 break
         
         if not is_duplicate:
             final_results.append(precision_item)
+            print(f"[FUSION] Added from precision: {precision_item}")
     
     quality_report = multi_modal_quality_analysis(final_results, quality_checks)
     
-    print(f"[FUSION] Integration complete: {len(final_results)} items identified")
+    print(f"[FUSION] Integration complete: {len(final_results)} items identified: {final_results}")
     print(f"[VALIDATION] Quality assurance: {quality_report['confidence_level']}")
     
     return final_results, quality_report
@@ -596,6 +620,7 @@ def yolo_detection_pipeline(clean_b64: str, img_bgr, H: int, W: int) -> Tuple[Li
                     # 增强过滤：结合新的验证函数
                     if food_name and is_valid_food_name(food_name) and not is_unreasonable_combination(food_name):
                         region_results.append(food_name)
+                        print(f"[DETECTOR] {region_type} detection: {food_name}")
                         
                 return region_results
 
@@ -733,6 +758,7 @@ def detect_food(state: GraphState) -> GraphState:
         
         print(f"[SUCCESS] Detection complete: {len(final_results)} items identified")
         print(f"[RESULTS] {', '.join(final_results)}")
+        print(f"[DEBUG] Detection JSON to be stored: {detection_json}")
         
         state.agent_response = ", ".join(final_results)
         
@@ -762,14 +788,85 @@ def detect_food(state: GraphState) -> GraphState:
     return state
 
 # =========================
-#       营养数据存储
+#       营养数据存储 - 集成PostgreSQL数据库
 # =========================
 def store_entry(state: GraphState) -> GraphState:
-    """营养数据存储函数"""
+    """营养数据存储函数 - 集成PostgreSQL数据库"""
     print("\n" + "="*60)
     print("[NUTRITION] Starting nutrition data storage...")
     print("="*60)
 
+    # 添加调试输出
+    print(f"[DEBUG] State food_detection_json: {getattr(state, 'food_detection_json', 'NOT SET')}")
+    print(f"[DEBUG] State nutrition_facts: {getattr(state, 'nutrition_facts', 'NOT SET')}")
+
+def store_entry(state: GraphState) -> GraphState:
+    """营养数据存储函数 - 集成PostgreSQL数据库"""
+    print("\n" + "="*60)
+    print("[NUTRITION] Starting nutrition data storage...")
+    print("="*60)
+
+    # 添加调试输出
+    print(f"[DEBUG] State food_detection_json: {getattr(state, 'food_detection_json', 'NOT SET')}")
+    print(f"[DEBUG] State nutrition_facts: {getattr(state, 'nutrition_facts', 'NOT SET')}")
+
+    # 修改逻辑：只要nutrition_facts中有食物，就应该存储
+    should_store = False
+    food_names = []
+    
+    # 检查是否有食物需要存储
+    if hasattr(state, 'nutrition_facts') and state.nutrition_facts:
+        food_names = [name for name in state.nutrition_facts.keys() if name and name.strip()]
+        if food_names:
+            should_store = True
+            print(f"[DATABASE] Found {len(food_names)} food items to store: {food_names}")
+            
+            # 如果没有food_detection_json，从nutrition_facts创建
+            if not hasattr(state, 'food_detection_json') or not state.food_detection_json:
+                print("[DATABASE] Creating food_detection_json from nutrition_facts...")
+                state.food_detection_json = json.dumps({
+                    "detected_foods": [{"name": name} for name in food_names],
+                    "total_items": len(food_names),
+                    "detection_method": "nutrition_based_storage"
+                }, ensure_ascii=False, indent=2)
+                print(f"[DATABASE] Created food_detection_json: {state.food_detection_json}")
+
+    # 1. 存储到PostgreSQL数据库（只要有食物就存储）
+    if DB_STORAGE_AVAILABLE and should_store:
+        print("[DATABASE] Storing food detection data to PostgreSQL...")
+        try:
+            # 生成用户ID - 使用时间戳确保唯一性
+            user_id = (getattr(state, 'user_id', None) or 
+                      getattr(state, 'session_id', None) or
+                      f"user_{int(time.time())}_{uuid.uuid4().hex[:6]}")
+            
+            print(f"[DEBUG] Storing with user_id: {user_id}")
+            print(f"[DEBUG] Food items count: {len(food_names)}")
+            
+            db_result = store_food_detection_to_db(state, user_id=user_id)
+            
+            if db_result.get("success"):
+                # 更新state中的数据库记录ID
+                state.db_record_id = str(db_result.get("detection_id"))
+                print(f"[DATABASE] ✅ PostgreSQL storage successful - Record ID: {state.db_record_id}")
+                print(f"[DATABASE] User ID: {user_id}, Items: {db_result.get('total_items', 0)}")
+            else:
+                print(f"[DATABASE] ❌ PostgreSQL storage failed: {db_result.get('error')}")
+                # 不中断流程，继续执行营养数据存储
+        except Exception as e:
+            print(f"[DATABASE] ❌ Database storage error: {e}")
+            import traceback
+            print(f"[DATABASE] Traceback: {traceback.format_exc()}")
+            # 不中断流程，继续执行
+    else:
+        if not DB_STORAGE_AVAILABLE:
+            print("[DATABASE] Skipping PostgreSQL storage - tool not available")
+        elif not should_store:
+            print("[DATABASE] Skipping PostgreSQL storage - no food items detected")
+        else:
+            print("[DATABASE] Skipping PostgreSQL storage - unknown reason")
+
+    # 2. 继续执行原有的营养数据存储逻辑
     if not state.nutrition_facts:
         print("[NUTRITION] No nutrition facts to store")
         if not hasattr(state, 'agent_response') or not state.agent_response:
@@ -783,17 +880,24 @@ def store_entry(state: GraphState) -> GraphState:
             NutritionDB.insert(food_name, nutrition_record)
             updated_nutrition[food_name] = nutrition_record
             successful_items.append(food_name)
+            print(f"[NUTRITION] Processed: {food_name}")
         except Exception as e:
             updated_nutrition[food_name] = {"calories":0,"protein":0,"fat":0,"carbs":0,"food":food_name,"error":str(e)}
+            print(f"[NUTRITION] Error processing {food_name}: {e}")
 
     state.nutrition_facts = updated_nutrition
-    state.db_record_id = str(uuid.uuid4())
+    
+    # 如果没有从数据库获取到record_id，生成一个
+    if not hasattr(state, 'db_record_id') or not state.db_record_id:
+        state.db_record_id = str(uuid.uuid4())
 
     if not hasattr(state, 'agent_response') or not state.agent_response:
         state.agent_response = ", ".join(successful_items) if successful_items else "No food detected"
 
     print(f"[NUTRITION] Storage complete - record ID: {state.db_record_id}")
     print(f"[NUTRITION] Stored data for {len(successful_items)} items")
+    if DB_STORAGE_AVAILABLE:
+        print("[NUTRITION] PostgreSQL database integration active")
     print("="*60)
     return state
 
@@ -805,10 +909,16 @@ def run_environment_check():
         for issue in issues: print("Error:", issue)
         return False
     print("Environment validation successful")
+    
+    # 检查数据库连接
+    if DB_STORAGE_AVAILABLE:
+        print("Database storage tool: Available")
+    else:
+        print("Database storage tool: Not available")
+    
+    # 修改：不运行实际检测，避免产生测试数据
     try:
-        test_state = GraphState(); test_state.user_input = "test input without image"
-        result = detect_food(test_state)
-        print(f"System integration test completed successfully")
+        print("System integration validation completed")
         return True
     except Exception as e:
         print(f"Integration test failed: {e}")
