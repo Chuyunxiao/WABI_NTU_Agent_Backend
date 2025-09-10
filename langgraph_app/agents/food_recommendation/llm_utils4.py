@@ -1,4 +1,4 @@
-# === llm_utils4.py ===
+# === llm_utils4.py (unified to Claude 3.5 Sonnet 20240620) ===
 import re
 import json
 import os
@@ -7,23 +7,26 @@ import boto3
 
 load_dotenv()
 
+REGION   = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "ap-southeast-1"
+MODEL_ID = "anthropic.claude-3-5-sonnet-20240620-v1:0"
+
+
 def initialize_llm_model():
-    print("Initializing Claude 3.5 Sonnet and Claude Instant from Amazon Bedrock...")
-    client_sonnet = boto3.client(
+    print(f"Initializing Bedrock client in {REGION} with model: {MODEL_ID} ...")
+    client = boto3.client(
         "bedrock-runtime",
-        region_name=os.getenv("AWS_REGION"),
+        region_name=REGION,
         aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY")
+        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
     )
-    client_instant = client_sonnet  # 用同一个 client 调不同 modelId 即可
-    return {
-        "sonnet": client_sonnet,
-        "instant": client_instant
-    }
+    # 统一：一个 client + 一个 model_id
+    return {"client": client, "model_id": MODEL_ID}
 
 
 def analyze_user_preference(bedrock_clients, user_input_text):
-    client = bedrock_clients["sonnet"]  # 显式使用 sonnet 模型
+    client   = bedrock_clients["client"]
+    model_id = bedrock_clients["model_id"]
+
     prompt = f"""Please extract the user's food preference from the following input and return **only** a valid JSON object in this format:
 {{
   "preferred_cuisines": [...],
@@ -45,23 +48,15 @@ User input: {user_input_text}
         "top_p": 0.95,
         "stop_sequences": [],
         "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": prompt
-                    }
-                ]
-            }
-        ]
+            {"role": "user", "content": [{"type": "text", "text": prompt}]}
+        ],
     }
 
     response = client.invoke_model(
-        modelId="anthropic.claude-3-5-sonnet-20240620-v1:0",
+        modelId=model_id,
         contentType="application/json",
         accept="application/json",
-        body=json.dumps(body)
+        body=json.dumps(body),
     )
 
     response_body = json.loads(response["body"].read())
@@ -77,17 +72,20 @@ User input: {user_input_text}
             return parsed
         else:
             raise ValueError("No JSON found")
-    except Exception as e:
+    except Exception:
         print("⚠️ Unable to parse JSON. Returning fallback.")
         return {
             "preferred_cuisines": [],
             "preferred_tastes": [],
             "dietary_restrictions": [],
-            "price_preference": None
+            "price_preference": None,
         }
 
+
 def extract_menu_with_llm(bedrock_clients, web_text, restaurant_name="Unknown"):
-    client = bedrock_clients["instant"]
+    client   = bedrock_clients["client"]
+    model_id = bedrock_clients["model_id"]
+
     prompt = f"""You are a helpful assistant. Please extract a clean list of dish names from the following website text related to a restaurant menu.
 
 Restaurant: {restaurant_name}
@@ -105,6 +103,7 @@ Website Content:
 {web_text[:2000]}
 ---
 """
+
     body = {
         "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 512,
@@ -113,18 +112,15 @@ Website Content:
         "top_p": 0.9,
         "stop_sequences": [],
         "messages": [
-            {
-                "role": "user",
-                "content": [{"type": "text", "text": prompt}]
-            }
-        ]
+            {"role": "user", "content": [{"type": "text", "text": prompt}]}
+        ],
     }
 
     response = client.invoke_model(
-        modelId="anthropic.claude-instant-v1",
+        modelId=model_id,
         contentType="application/json",
         accept="application/json",
-        body=json.dumps(body)
+        body=json.dumps(body),
     )
 
     result = json.loads(response["body"].read())
@@ -139,8 +135,10 @@ Website Content:
 
     return []
 
+
 def evaluate_preference_match_llm(llm_clients, restaurant_name, description, user_preferences):
-    client = llm_clients["instant"]  # ✅ 使用 Claude Instant
+    client   = llm_clients["client"]
+    model_id = llm_clients["model_id"]
 
     prompt = f"""You are a helpful assistant.
 
@@ -169,14 +167,14 @@ Output ONLY the following JSON format:
         "temperature": 0.3,
         "messages": [
             {"role": "user", "content": [{"type": "text", "text": prompt}]}
-        ]
+        ],
     }
 
     response = client.invoke_model(
-        modelId="anthropic.claude-instant-v1",
+        modelId=model_id,
         contentType="application/json",
         accept="application/json",
-        body=json.dumps(body)
+        body=json.dumps(body),
     )
 
     result_text = json.loads(response["body"].read())["content"][0]["text"]
@@ -191,7 +189,8 @@ Output ONLY the following JSON format:
 
 
 def analyze_and_complete_meal(llm_clients, dish_name):
-    client = llm_clients["instant"]
+    client   = llm_clients["client"]
+    model_id = llm_clients["model_id"]
 
     prompt = f"""You are a nutrition expert.
 
@@ -212,24 +211,16 @@ Dish: {dish_name}
         "max_tokens": 512,
         "temperature": 0.5,
         "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": prompt
-                    }
-                ]
-            }
-        ]
+            {"role": "user", "content": [{"type": "text", "text": prompt}]}
+        ],
     }
 
     try:
         response = client.invoke_model(
-            modelId="anthropic.claude-instant-v1",
+            modelId=model_id,
             contentType="application/json",
             accept="application/json",
-            body=json.dumps(body)
+            body=json.dumps(body),
         )
 
         result_text = json.loads(response["body"].read())["content"][0]["text"].strip()
@@ -249,11 +240,4 @@ Dish: {dish_name}
 
     except Exception as e:
         print(f"❌ Failed to parse or invoke Claude: {e}")
-        return {
-            "is_whole_meal": False,
-            "completed_meal": []
-        }
-
-
-
-
+        return {"is_whole_meal": False, "completed_meal": []}
