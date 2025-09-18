@@ -531,6 +531,187 @@ def food_recommendation_node(state: GraphState) -> GraphState:
 
     return _apply_reco_output(state, out)
 
+def _extract_meal_nutrition(restaurant_item: dict, meal_idx: int):
+    """
+    返回: (total_cal_kcal, total_sugar_g, is_healthy, reason_text)
+    读取优先级：
+      1) matched_dish_details[meal_idx]  ← 你在 LinkTheGoogleMap8_5 里已经产出
+      2) completed_meal_nutrition / meal_nutrition / nutrition_summary_by_meal（若以后添加）
+      3) nutrition_by_dish / matched_nutrition_details 聚合兜底（可选）
+    """
+    def _num(x):
+        try:
+            return float(x)
+        except Exception:
+            return None
+
+    # --- A. 直接用 matched_dish_details（与 completed_meal_list_grouped 对齐） ---
+    mdd = restaurant_item.get("matched_dish_details")
+    if isinstance(mdd, list) and meal_idx < len(mdd) and isinstance(mdd[meal_idx], dict):
+        d = mdd[meal_idx]
+        cal = (
+            _num(d.get("energy_kcal")) or
+            _num(d.get("total_calories")) or
+            _num(d.get("calories_kcal")) or
+            _num(d.get("kcal"))
+        )
+        sugar = (
+            _num(d.get("sugar_g")) or
+            _num(d.get("total_sugar_g")) or
+            _num(d.get("sugars_g"))
+        )
+        is_h = d.get("is_healthy")
+        # 原因在 unhealthy_reasons（list）里，拼成一句话
+        reasons = d.get("unhealthy_reasons")
+        reason_txt = None
+        if isinstance(reasons, list) and reasons:
+            reason_txt = "; ".join(str(r) for r in reasons)
+        elif isinstance(reasons, str) and reasons.strip():
+            reason_txt = reasons.strip()
+        return cal, sugar, is_h, reason_txt
+
+    # --- B. 如果你以后在推荐结果里加了“每餐汇总数组”，这里也兼容 ---
+    for key in ["completed_meal_nutrition", "meal_nutrition", "nutrition_summary_by_meal"]:
+        arr = restaurant_item.get(key)
+        if isinstance(arr, list) and meal_idx < len(arr) and isinstance(arr[meal_idx], dict):
+            d = arr[meal_idx]
+            cal = _num(d.get("total_calories")) or _num(d.get("total_calories_kcal")) or _num(d.get("calories_kcal"))
+            sugar = _num(d.get("total_sugar_g")) or _num(d.get("sugar_g"))
+            is_h = d.get("is_healthy")
+            reason_txt = d.get("health_reason") or d.get("healthy_reason")
+            return cal, sugar, is_h, reason_txt
+
+    # --- C. 兜底：根据每道菜的营养求和（如果你提供了映射） ---
+    meals = restaurant_item.get("completed_meal_list_grouped") or restaurant_item.get("completed_meal_list") or []
+    meal = meals[meal_idx] if meal_idx < len(meals) else None
+    by_dish_candidates = [
+        restaurant_item.get("nutrition_by_dish"),
+        restaurant_item.get("matched_nutrition_details"),
+        restaurant_item.get("nutritionDetailsByDish"),
+    ]
+    if isinstance(meal, list) and any(by_dish_candidates):
+        total_cal = 0.0
+        total_sugar = 0.0
+        any_flag = None
+        for dish in meal:
+            dish_name = dish if isinstance(dish, str) else (dish.get("name") if isinstance(dish, dict) else str(dish))
+            found = None
+            for mapping in by_dish_candidates:
+                if isinstance(mapping, dict) and dish_name in mapping:
+                    found = mapping[dish_name]
+                    break
+                if isinstance(mapping, list):
+                    for it in mapping:
+                        if isinstance(it, dict) and (it.get("dish_name") == dish_name or it.get("name") == dish_name):
+                            found = it.get("nutrition") or it
+                            break
+                if found:
+                    break
+            if isinstance(found, dict):
+                cal = _num(found.get("calories_kcal") or found.get("calories") or found.get("kcal") or found.get("total_calories"))
+                sug = _num(found.get("sugar_g") or found.get("sugars_g") or found.get("total_sugar_g"))
+                if cal is not None: total_cal += cal
+                if sug is not None: total_sugar += sug
+                flag = found.get("is_healthy")
+                if isinstance(flag, bool):
+                    any_flag = flag if any_flag is None else (any_flag and flag)
+        if total_cal > 0 or total_sugar > 0:
+            return total_cal or None, total_sugar or None, any_flag, None
+
+    # 没拿到
+    return None, None, None, None
+
+def _extract_meal_nutrition(restaurant_item: dict, meal_idx: int):
+    """
+    返回: (total_cal_kcal, total_sugar_g, is_healthy, reason_text)
+    读取优先级：
+      1) matched_dish_details[meal_idx]  ← 你在 LinkTheGoogleMap8_5 里已经产出
+      2) completed_meal_nutrition / meal_nutrition / nutrition_summary_by_meal（若以后添加）
+      3) nutrition_by_dish / matched_nutrition_details 聚合兜底（可选）
+    """
+    def _num(x):
+        try:
+            return float(x)
+        except Exception:
+            return None
+
+    # --- A. 直接用 matched_dish_details（与 completed_meal_list_grouped 对齐） ---
+    mdd = restaurant_item.get("matched_dish_details")
+    if isinstance(mdd, list) and meal_idx < len(mdd) and isinstance(mdd[meal_idx], dict):
+        d = mdd[meal_idx]
+        cal = (
+            _num(d.get("energy_kcal")) or
+            _num(d.get("total_calories")) or
+            _num(d.get("calories_kcal")) or
+            _num(d.get("kcal"))
+        )
+        sugar = (
+            _num(d.get("sugar_g")) or
+            _num(d.get("total_sugar_g")) or
+            _num(d.get("sugars_g"))
+        )
+        is_h = d.get("is_healthy")
+        # 原因在 unhealthy_reasons（list）里，拼成一句话
+        reasons = d.get("unhealthy_reasons")
+        reason_txt = None
+        if isinstance(reasons, list) and reasons:
+            reason_txt = "; ".join(str(r) for r in reasons)
+        elif isinstance(reasons, str) and reasons.strip():
+            reason_txt = reasons.strip()
+        return cal, sugar, is_h, reason_txt
+
+    # --- B. 如果你以后在推荐结果里加了“每餐汇总数组”，这里也兼容 ---
+    for key in ["completed_meal_nutrition", "meal_nutrition", "nutrition_summary_by_meal"]:
+        arr = restaurant_item.get(key)
+        if isinstance(arr, list) and meal_idx < len(arr) and isinstance(arr[meal_idx], dict):
+            d = arr[meal_idx]
+            cal = _num(d.get("total_calories")) or _num(d.get("total_calories_kcal")) or _num(d.get("calories_kcal"))
+            sugar = _num(d.get("total_sugar_g")) or _num(d.get("sugar_g"))
+            is_h = d.get("is_healthy")
+            reason_txt = d.get("health_reason") or d.get("healthy_reason")
+            return cal, sugar, is_h, reason_txt
+
+    # --- C. 兜底：根据每道菜的营养求和（如果你提供了映射） ---
+    meals = restaurant_item.get("completed_meal_list_grouped") or restaurant_item.get("completed_meal_list") or []
+    meal = meals[meal_idx] if meal_idx < len(meals) else None
+    by_dish_candidates = [
+        restaurant_item.get("nutrition_by_dish"),
+        restaurant_item.get("matched_nutrition_details"),
+        restaurant_item.get("nutritionDetailsByDish"),
+    ]
+    if isinstance(meal, list) and any(by_dish_candidates):
+        total_cal = 0.0
+        total_sugar = 0.0
+        any_flag = None
+        for dish in meal:
+            dish_name = dish if isinstance(dish, str) else (dish.get("name") if isinstance(dish, dict) else str(dish))
+            found = None
+            for mapping in by_dish_candidates:
+                if isinstance(mapping, dict) and dish_name in mapping:
+                    found = mapping[dish_name]
+                    break
+                if isinstance(mapping, list):
+                    for it in mapping:
+                        if isinstance(it, dict) and (it.get("dish_name") == dish_name or it.get("name") == dish_name):
+                            found = it.get("nutrition") or it
+                            break
+                if found:
+                    break
+            if isinstance(found, dict):
+                cal = _num(found.get("calories_kcal") or found.get("calories") or found.get("kcal") or found.get("total_calories"))
+                sug = _num(found.get("sugar_g") or found.get("sugars_g") or found.get("total_sugar_g"))
+                if cal is not None: total_cal += cal
+                if sug is not None: total_sugar += sug
+                flag = found.get("is_healthy")
+                if isinstance(flag, bool):
+                    any_flag = flag if any_flag is None else (any_flag and flag)
+        if total_cal > 0 or total_sugar > 0:
+            return total_cal or None, total_sugar or None, any_flag, None
+
+    # 没拿到
+    return None, None, None, None
+
+
 
 def _format_reco_text(state: GraphState, top_k_restaurants: int = 3, top_k_meals: int = 3) -> str:
     loc = state.location or {}
@@ -547,11 +728,14 @@ def _format_reco_text(state: GraphState, top_k_restaurants: int = 3, top_k_meals
             or it.get("name")
             or (it.get("restaurant") or {}).get("NAME")
             or (it.get("restaurant") or {}).get("name")
-            or ((it.get("matched_dish_details") or [{}])[0].get("restaurant_name") if isinstance(it.get("matched_dish_details"), list) and it.get("matched_dish_details") else None)
+            or ((it.get("matched_dish_details") or [{}])[0].get("restaurant_name")
+                if isinstance(it.get("matched_dish_details"), list) and it.get("matched_dish_details")
+                else None)
             or "Unknown"
         )
         lines.append(f"{i}. {name}")
 
+        # 取出每家店的 meal 列表
         meals = it.get("completed_meal_list_grouped") or it.get("completed_meal_list") or []
         norm_meals: List[List[str]] = []
         for m in meals:
@@ -562,10 +746,39 @@ def _format_reco_text(state: GraphState, top_k_restaurants: int = 3, top_k_meals
 
         if norm_meals:
             for j, meal in enumerate(norm_meals[:top_k_meals], 1):
-                lines.append(f"   Meal {j}: " + " + ".join(meal))
+                # 先拼菜名
+                meal_line = f"   Meal {j}: " + " + ".join(meal)
 
-    lines.append("Want me to filter by price, distance, or cuisine?")
+                # 从推荐项中抽取这一餐的营养/健康
+                cal, sugar, is_healthy, reason = _extract_meal_nutrition(it, j - 1)
+
+                # 追加“卡路里、糖、健康标签”（有啥写啥）
+                tails = []
+                if cal is not None:
+                    tails.append(f"{round(cal)} kcal")
+                if sugar is not None:
+                    tails.append(f"sugar {round(sugar, 1)} g")
+                if is_healthy is True:
+                    tails.append("Healthy ✅")
+                elif is_healthy is False:
+                    tails.append("Not healthy ⚠️")
+
+                # 可选：把不健康原因提示出来（尽量短）
+                if reason:
+                    # 控制长度，避免太长
+                    short_reason = reason if len(reason) <= 80 else (reason[:77] + "…")
+                    tails.append(f"({short_reason})")
+
+                if tails:
+                    meal_line += " — " + ", ".join(tails)
+
+                lines.append(meal_line)
+
+    lines.append("Want me to filter by price, distance, cuisine, or healthiness?")
     return "\n".join(lines)
+
+
+
 
 
 def finalize_output(state: GraphState) -> GraphState:
