@@ -61,3 +61,5 @@ class GraphState:
     # db_record_id: Optional[str] = None
     processed_message_count: int = 0  # 这个字段很重要
     # safety_passed: Optional[bool] = None
+
+    has_image: bool = False  # 新增字段，标记是否包含图片
