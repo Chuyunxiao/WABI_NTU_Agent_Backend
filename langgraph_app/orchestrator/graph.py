@@ -1,13 +1,13 @@
 """
-LangGraph orchestration - FIXED VERSION with DUPLICATE INPUT RESOLUTION
+LangGraph orchestration - UPDATED VERSION with patient_id support
 
-✅ 修复内容:
+✅ 更新内容:
+- Added: patient_id parameter support for food storage
+- Updated: Database storage calls to use patient_id
+- Enhanced: Better integration with new food_storage_tools.py architecture
 - Fixed: 重复输入显示问题
 - Fixed: LangGraph Studio消息重复添加
 - Fixed: 智能输入来源检测
-- Fixed: 防重复消息机制
-- Added: 调试辅助函数
-- Added: 输入来源标记和跟踪
 """
 
 from __future__ import annotations
@@ -33,8 +33,18 @@ from .state import GraphState
 from langgraph_app.agents.food_recognition.agent import detect_food, store_entry
 from langgraph_app import route_intent
 from langgraph_app.agents.food_recommendation import agent as reco_agent
-#from guardrails.depressive_check import depressive_guard
 from langgraph_app.guardrails.depressive_check import depressive_guard
+
+# Import updated food storage tools
+try:
+    from langgraph_app.tools.food_storage_tools import (
+        store_food_detection_to_db, 
+        create_food_detection_db_node
+    )
+    FOOD_STORAGE_AVAILABLE = True
+except ImportError:
+    print("Warning: food_storage_tools not available, using fallback storage")
+    FOOD_STORAGE_AVAILABLE = False
 
 if TYPE_CHECKING:
     from langgraph.graph import StateGraph, END, START
@@ -75,14 +85,16 @@ def _trace(node_name: str):
             logging.debug(">> %s.enter", node_name)
             if args and hasattr(args[0], "__dict__"):
                 state = args[0]
-                logging.debug("   [STATE in] intent=%s, agent_response=%s",
+                logging.debug("   [STATE in] intent=%s, patient_id=%s, agent_response=%s",
                               getattr(state, "intent", None),
+                              getattr(state, "patient_id", None),
                               getattr(state, "agent_response", None))
             result = fn(*args, **kwargs)
             if hasattr(result, "__dict__"):
                 state_out = result
-                logging.debug("   [STATE out] intent=%s, agent_response=%s",
+                logging.debug("   [STATE out] intent=%s, patient_id=%s, agent_response=%s",
                               getattr(state_out, "intent", None),
+                              getattr(state_out, "patient_id", None),
                               getattr(state_out, "agent_response", None))
             logging.debug("<< %s.exit", node_name)
             return result
@@ -136,6 +148,40 @@ def extract_user_input_from_dict_message(message_dict):
     return "", False, None
 
 
+def extract_patient_id_from_input(state: GraphState, **kwargs) -> Optional[str]:
+    """
+    尝试从多个来源提取患者ID
+    按照聊天讨论的架构思路，患者ID应该从编排代理传递
+    """
+    print("[extract_patient_id_from_input] 尝试提取患者ID")
+    
+    # 方法1: 直接从kwargs中获取（编排代理传递）
+    if kwargs:
+        for key in ['patient_id', 'patientId', 'user_id', 'userId']:
+            if key in kwargs and kwargs[key]:
+                print(f"[extract_patient_id_from_input] 从kwargs.{key}获取患者ID: {kwargs[key]}")
+                return str(kwargs[key])
+    
+    # 方法2: 从state中获取（如果已经设置）
+    if hasattr(state, 'patient_id') and state.patient_id:
+        print(f"[extract_patient_id_from_input] 从state.patient_id获取: {state.patient_id}")
+        return state.patient_id
+    
+    # 方法3: 尝试从用户输入中解析（如果包含患者ID信息）
+    user_input = state.user_input
+    if isinstance(user_input, dict):
+        for key in ['patient_id', 'patientId', 'user_id', 'userId']:
+            if key in user_input and user_input[key]:
+                print(f"[extract_patient_id_from_input] 从user_input.{key}获取: {user_input[key]}")
+                return str(user_input[key])
+    
+    # 方法4: 生成临时UUID（最后手段，不推荐）
+    print("[extract_patient_id_from_input] ⚠️ 警告: 无法找到患者ID，生成临时UUID")
+    temp_uuid = str(uuid.uuid4())  # 生成标准UUID格式
+    print(f"[extract_patient_id_from_input] 生成临时患者ID: {temp_uuid}")
+    return temp_uuid
+
+
 def is_duplicate_message(new_content, last_message):
     """
     更精确地检测是否是重复消息
@@ -179,7 +225,7 @@ def detect_studio_message_pattern(kwargs):
 
 def force_complete_reset_fixed(state: GraphState, **kwargs) -> GraphState:
     """
-    修复版本：完全避免重复添加消息到历史
+    修复版本：完全避免重复添加消息到历史 + 支持患者ID提取
     """
     print("[force_complete_reset_fixed] === 开始重置，避免重复输入 ===")
     
@@ -192,7 +238,13 @@ def force_complete_reset_fixed(state: GraphState, **kwargs) -> GraphState:
     state.location = None
     state.error = None
     
-    # Step 2: 智能获取当前输入，但不添加到历史
+    # Step 2: 提取患者ID（新增）
+    patient_id = extract_patient_id_from_input(state, **kwargs)
+    if patient_id:
+        state.patient_id = patient_id
+        print(f"[force_complete_reset_fixed] 设置患者ID: {patient_id}")
+    
+    # Step 3: 智能获取当前输入，但不添加到历史
     current_input = None
     input_source = "Not found"
     input_from_studio = False
@@ -247,20 +299,21 @@ def force_complete_reset_fixed(state: GraphState, **kwargs) -> GraphState:
         input_source = "state.user_input(fallback)"
         input_from_studio = False
 
-    # Step 3: 设置处理标记
+    # Step 4: 设置处理标记
     state.user_input = current_input
     state.is_new_studio_input = input_from_studio  # 关键标记：是否需要添加到历史
     state.input_source_debug = input_source
     state.reset_timestamp = datetime.now().isoformat()
     
     print(f"[force_complete_reset_fixed] 最终结果:")
+    print(f"  患者ID: {state.patient_id}")
     print(f"  输入来源: {input_source}")
     print(f"  输入类型: {type(current_input)}")
     print(f"  是否Studio新输入: {input_from_studio}")
     print(f"  需要添加到历史: {input_from_studio}")
     
     if current_input is None:
-        print("[force_complete_reset_fixed] ⚠️  严重警告: 没有找到有效的输入来源!")
+        print("[force_complete_reset_fixed] ⚠️ 严重警告: 没有找到有效的输入来源!")
     
     print("[force_complete_reset_fixed] === 重置完成 ===")
     return state
@@ -281,13 +334,14 @@ def append_history_smart(state: GraphState) -> GraphState:
     print(f"  是否新输入: {is_new_input}")
     print(f"  输入来源: {input_source}")
     print(f"  当前历史长度: {len(state.chat_history)}")
+    print(f"  患者ID: {state.patient_id}")
     
     if not is_new_input:
         print("[append_history_smart] ✅ 不是新输入，跳过添加到历史（避免重复）")
         return state
     
     if current_input is None:
-        print("[append_history_smart] ⚠️  没有有效输入，跳过")
+        print("[append_history_smart] ⚠️ 没有有效输入，跳过")
         return state
     
     # 防止重复：检查最后一条消息是否相同
@@ -313,6 +367,7 @@ def append_history_smart(state: GraphState) -> GraphState:
 def debug_chat_history(state: GraphState, step_name: str):
     """调试聊天历史状态"""
     print(f"\n[{step_name}] 💬 聊天历史调试:")
+    print(f"  患者ID: {getattr(state, 'patient_id', 'None')}")
     print(f"  总消息数: {len(state.chat_history)}")
     
     for i, msg in enumerate(state.chat_history[-5:], max(0, len(state.chat_history)-5)):
@@ -324,7 +379,7 @@ def debug_chat_history(state: GraphState, step_name: str):
     contents = [str(getattr(msg, 'content', msg)) for msg in state.chat_history]
     duplicates = [content for content in set(contents) if contents.count(content) > 1]
     if duplicates:
-        print(f"  ⚠️  发现重复内容: {duplicates}")
+        print(f"  ⚠️ 发现重复内容: {duplicates}")
     else:
         print(f"  ✅ 没有发现重复内容")
 
@@ -374,6 +429,56 @@ def route_recognition_intent(state: GraphState) -> GraphState:
             print("[route_recognition_intent] 文本输入 -> 餐厅推荐")
     
     print(f"[route_recognition_intent] 最终意图: {state.intent}")
+    return state
+
+
+def enhanced_store_entry(state: GraphState) -> GraphState:
+    """
+    增强版数据存储节点，使用新的patient_id架构
+    """
+    print(f"[enhanced_store_entry] 开始存储食物检测数据")
+    debug_chat_history(state, "enhanced_store_entry")
+    
+    # 检查是否有患者ID
+    if not state.patient_id:
+        print("[enhanced_store_entry] ⚠️ 警告: 没有患者ID，跳过数据库存储")
+        state.error = "Patient ID not provided for database storage"
+        return state
+    
+    # 检查是否有食物检测数据
+    if not hasattr(state, 'food_detection_json') or not state.food_detection_json:
+        print("[enhanced_store_entry] ⚠️ 没有食物检测数据，跳过存储")
+        return state
+    
+    # 使用新的存储工具
+    if FOOD_STORAGE_AVAILABLE:
+        try:
+            result = store_food_detection_to_db(
+                state, 
+                patient_id=state.patient_id,
+                session_id=getattr(state, 'session_id', None)
+            )
+            
+            if result.get("success"):
+                state.db_record_id = result.get("detection_id")
+                print(f"[enhanced_store_entry] ✅ 数据存储成功: {state.db_record_id}")
+                print(f"  患者ID: {result.get('patient_id')}")
+                print(f"  存储项目数: {result.get('items_stored', 0)}")
+            else:
+                print(f"[enhanced_store_entry] ❌ 数据存储失败: {result.get('error')}")
+                state.error = result.get('error')
+        except Exception as e:
+            print(f"[enhanced_store_entry] ❌ 存储过程中出现异常: {e}")
+            state.error = f"Storage exception: {e}"
+    else:
+        # 回退到原始的store_entry函数
+        print("[enhanced_store_entry] 使用原始存储方法（food_storage_tools不可用）")
+        try:
+            state = store_entry(state)
+        except Exception as e:
+            print(f"[enhanced_store_entry] ❌ 原始存储也失败: {e}")
+            state.error = f"Fallback storage failed: {e}"
+    
     return state
 
 
@@ -464,9 +569,11 @@ def _apply_reco_output(state: GraphState, out: Any) -> GraphState:
     if isinstance(out, GraphState):
         keep_history = state.chat_history
         keep_input = state.user_input
+        keep_patient_id = state.patient_id
         state = out
         state.chat_history = keep_history
         state.user_input = keep_input
+        state.patient_id = keep_patient_id
         return state
 
     if isinstance(out, dict):
@@ -787,7 +894,7 @@ def finalize_output(state: GraphState) -> GraphState:
     debug_chat_history(state, "finalize_output")
     
     if not getattr(state, "db_record_id", None):
-        state.db_record_id = "reco-" + uuid.uuid4().hex[:8]
+        state.db_record_id = f"reco-{state.patient_id or 'unknown'}-{uuid.uuid4().hex[:8]}"
 
     safe_text = getattr(state, "safe_message", None)
     text = safe_text or _format_reco_text(state) or state.agent_response or "(no response)"
@@ -841,6 +948,7 @@ def to_dict(state: GraphState) -> dict[str, Any]:
     
     return {
         "agent_response": response,
+        "patient_id": getattr(state, "patient_id", None),
         "db_record_id": getattr(state, "db_record_id", None),
         "input_source": getattr(state, "input_source_debug", "unknown"),
         "chat_history_length": len(state.chat_history),
@@ -848,8 +956,8 @@ def to_dict(state: GraphState) -> dict[str, Any]:
 
 
 def create_graph_fixed() -> StateGraph:
-    """创建修复重复输入问题的图"""
-    print("[create_graph_fixed] 🔧 构建修复版图，解决重复输入问题")
+    """创建修复重复输入问题的图 + 支持患者ID架构"""
+    print("[create_graph_fixed] 🔧 构建修复版图，解决重复输入问题 + patient_id支持")
     sg = StateGraph(GraphState)
 
     # Optional LangSmith/LangGraph tracing
@@ -869,9 +977,9 @@ def create_graph_fixed() -> StateGraph:
     except:
         sg.add_node("router", _trace("router")(route_recognition_intent))
     
-    # Recognition nodes
+    # Recognition nodes - 使用增强版存储
     sg.add_node("detect_food", _trace("detect_food")(detect_food))
-    sg.add_node("store_entry", _trace("store_entry")(store_entry))
+    sg.add_node("store_entry", _trace("store_entry")(enhanced_store_entry))  # 使用增强版
     
     # Recommendation nodes
     sg.add_node("coerce_reco_input", _trace("coerce_reco_input")(_coerce_reco_input))
@@ -949,20 +1057,23 @@ append_history_fixed = append_history_smart
 
 def run_graph_test():
     """Test basic graph functionality"""
-    print("\n🧪 测试修复版LangGraph...")
+    print("\n🧪 测试修复版LangGraph（支持patient_id）...")
     try:
         graph = create_graph_fixed()
         print("✅ 图创建和编译成功")
         print("\n📋 修复版对话流程:")
-        print("1. START -> force_reset (清理状态，智能找到原始输入)")
+        print("1. START -> force_reset (清理状态，智能找到原始输入 + 提取患者ID)")
         print("2. force_reset -> append_history (智能判断是否需要添加到历史)")
-        print("3. append_history -> router (根据输入类型路由)")
-        print("4. router -> recognition | recommendation | exit")
-        print("5. Recognition: detect_food -> store_entry -> simple_output -> post_guard -> to_dict")
-        print("6. Recommendation: coerce_reco_input -> food_reco -> finalize_output -> post_guard -> to_dict")
-        print("7. Exit: router -> post_guard -> to_dict")
+        print("3. append_history -> post_guard (安全检查)")
+        print("4. post_guard -> router (根据输入类型路由)")
+        print("5. Recognition: detect_food -> enhanced_store_entry (使用patient_id) -> simple_output -> to_dict")
+        print("6. Recommendation: coerce_reco_input -> food_reco -> finalize_output -> to_dict")
+        print("7. Exit: router -> to_dict")
         print("8. 所有路径结束于: to_dict -> END")
-        print("\n🔧 修复内容:")
+        print("\n🔧 主要改进:")
+        print("- ✅ 支持患者ID（patient_id）架构")
+        print("- ✅ 智能患者ID提取（从kwargs、state、user_input等）")
+        print("- ✅ 增强版食物数据存储（使用新的存储工具）")
         print("- ✅ 解决重复输入显示问题")
         print("- ✅ 智能输入来源检测")
         print("- ✅ 防重复消息机制")
@@ -977,24 +1088,30 @@ def run_graph_test():
 
 
 if __name__ == "__main__":
-    print("🔧 修复版LangGraph - 解决重复输入问题")
-    print("=" * 60)
+    print("🔧 修复版LangGraph - 解决重复输入问题 + 支持patient_id架构")
+    print("=" * 70)
     
     success = run_graph_test()
     
     if success:
         print("\n✅ 准备好在LangGraph Studio中测试！")
         print("支持场景:")
-        print("- 上传图片 -> 获取食物识别（无重复输入）")
+        print("- 上传图片 -> 获取食物识别（无重复输入，支持patient_id存储）")
         print("- 发送文本 -> 通过管道获取餐厅推荐")
         print("- 发送结构化请求 -> 获取高级餐厅推荐")
         print("- 多轮对话，正确的状态处理（无消息重复）")
         print("- 发送 'bye' -> 获取退出消息")
+        print("\n🆕 新功能:")
+        print("- 患者ID自动提取和传递")
+        print("- 增强版食物数据存储（使用patient_id）")
+        print("- 与编排代理架构的完美集成")
         print("\n🔧 关键修复:")
         print("- 智能检测输入来源，避免重复添加到chat_history")
+        print("- 支持患者ID参数传递架构")
         print("- 增强的调试信息，便于问题排查")
         print("- 与LangGraph Studio更好的兼容性")
+        print("- 集成新的食物存储工具")
     else:
         print("\n❌ 请检查上面的错误后再测试")
     
-    print("=" * 60)
+    print("=" * 70)
