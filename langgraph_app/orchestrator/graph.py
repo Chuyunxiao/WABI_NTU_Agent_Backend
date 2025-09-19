@@ -888,7 +888,21 @@ def create_graph_fixed() -> StateGraph:
     # Edge connections
     sg.add_edge(START, "force_reset")
     sg.add_edge("force_reset", "append_history")
-    sg.add_edge("append_history", "post_guard")
+
+    # Edge connections
+    sg.add_edge(START, "force_reset")
+    sg.add_edge("force_reset", "append_history")
+
+    sg.add_conditional_edges(
+        "append_history",
+        lambda s: getattr(s, "has_image", True),
+        {
+            True: "router",
+            False: "post_guard"
+        },
+    )
+
+    # sg.add_edge("append_history", "post_guard")
 
     # post_guard 分支
     sg.add_conditional_edges(
