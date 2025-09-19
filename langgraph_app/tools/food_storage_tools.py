@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-PostgreSQL 食物检测数据存储工具 - 修复版
+PostgreSQL 食物检测数据存储工具 - 重构版
 
-将 state.food_detection_json 的输出存储到 PostgreSQL 数据库中的 food_detect 表中
-以用户ID为主键，存储菜名、时间等信息
+按照聊天讨论的架构思路进行重构：
+1. 强制要求patient_id参数传递，不再自动生成或猜测
+2. 调整数据库字段命名风格与现有架构保持一致（使用patient_id）
+3. 简化存储逻辑，专注于存储从编排代理接收到的信息
 """
 
 import os
@@ -12,6 +14,21 @@ import uuid
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
 import logging
+
+# 尝试加载 .env 文件
+try:
+    from dotenv import load_dotenv
+    # 查找并加载 .env 文件
+    env_loaded = load_dotenv()
+    if env_loaded:
+        print("[FoodDetectionDBTool] ✅ .env 文件加载成功")
+    else:
+        print("[FoodDetectionDBTool] ⚠️ 未找到 .env 文件或加载失败")
+    ENV_LOADED = True
+except ImportError:
+    print("[FoodDetectionDBTool] ⚠️ python-dotenv 未安装，无法自动加载 .env 文件")
+    print("建议运行: pip install python-dotenv")
+    ENV_LOADED = False
 
 try:
     import psycopg2
@@ -28,13 +45,12 @@ from langgraph_app.orchestrator.state import GraphState
 
 class FoodDetectionDBTool:
     """
-    PostgreSQL 食物检测数据存储工具
+    PostgreSQL 食物检测数据存储工具 - 重构版
     
-    功能：
-    1. 自动创建数据库表结构
-    2. 存储食物检测结果
-    3. 支持批量插入和更新
-    4. 提供查询功能
+    核心理念：
+    - 患者ID通过参数传递，不再自动生成
+    - 专注于存储编排代理传递的信息
+    - 数据库架构与现有系统保持一致（使用patient_id字段）
     """
     
     def __init__(self, 
@@ -53,17 +69,12 @@ class FoodDetectionDBTool:
             user: 用户名
             password: 密码
             
-        如果参数为None，会从环境变量中读取：
-        - POSTGRES_HOST
-        - POSTGRES_PORT  
-        - POSTGRES_DB
-        - POSTGRES_USER
-        - POSTGRES_PASSWORD
+        从环境变量读取配置：DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
         """
         if not PSYCOPG2_AVAILABLE:
             raise ImportError("psycopg2 is not installed. Run: pip install psycopg2-binary")
         
-        # 从.env文件或参数获取数据库配置
+        # 数据库配置
         self.config = {
             'host': host or os.getenv('DB_HOST'),
             'port': port or int(os.getenv('DB_PORT', '5432')),  
@@ -77,9 +88,17 @@ class FoodDetectionDBTool:
         missing_configs = [key for key in required_configs if not self.config[key]]
         
         if missing_configs:
+            # 正确的环境变量名映射
+            env_var_mapping = {
+                'host': 'DB_HOST',
+                'database': 'DB_NAME',  # 注意：这里是 DB_NAME，不是 DB_DATABASE
+                'user': 'DB_USER', 
+                'password': 'DB_PASSWORD'
+            }
+            missing_env_vars = [env_var_mapping[key] for key in missing_configs]
             error_msg = (
                 f"缺少必需的数据库配置: {missing_configs}\n"
-                f"请在.env文件中设置以下环境变量: {[f'DB_{key.upper()}' for key in missing_configs]}\n"
+                f"请在.env文件中设置以下环境变量: {missing_env_vars}\n"
                 f"或者检查.env文件是否在项目根目录且格式正确"
             )
             if not ENV_LOADED:
@@ -88,21 +107,13 @@ class FoodDetectionDBTool:
         
         self.logger = logging.getLogger(__name__)
         
-        # 添加调试输出
-        print(f"[FoodDetectionDBTool] 数据库配置:")
-        print(f"  Host: {self.config['host']}")
-        print(f"  Port: {self.config['port']}")
-        print(f"  Database: {self.config['database']}")
-        print(f"  User: {self.config['user']}")
-        print(f"  Password: {'*' * len(self.config['password']) if self.config['password'] else 'None'}")
+        print(f"[FoodDetectionDBTool] 连接数据库: {self.config['host']}:{self.config['port']}/{self.config['database']}")
         
-        # 测试数据库连接
+        # 测试连接并创建表结构
         self._test_connection()
-        
-        # 创建表结构
         self._create_tables()
         
-        print(f"[FoodDetectionDBTool] 初始化成功，连接到 {self.config['host']}:{self.config['port']}/{self.config['database']}")
+        print(f"[FoodDetectionDBTool] 初始化成功")
     
     def _test_connection(self):
         """测试数据库连接"""
@@ -111,62 +122,83 @@ class FoodDetectionDBTool:
                 with conn.cursor() as cur:
                     cur.execute("SELECT version();")
                     version = cur.fetchone()[0]
-                    print(f"[FoodDetectionDBTool] 数据库连接成功: {version}")
+                    print(f"[FoodDetectionDBTool] 数据库连接成功: PostgreSQL")
         except Exception as e:
             raise ConnectionError(f"无法连接到数据库: {e}")
     
     def _create_tables(self):
-        """创建必要的数据库表"""
+        """创建数据库表 - 与现有架构保持一致的命名风格"""
         
-        # 主表：food_detect（按记录存储）- 修复版：添加detected_foods字段
-        create_food_detect_table = """
-        CREATE TABLE IF NOT EXISTS food_detect (
-            id SERIAL PRIMARY KEY,
-            user_id VARCHAR(255) NOT NULL,
+        # 主表：food_detections（食物检测记录）
+        create_food_detections_table = """
+        CREATE TABLE IF NOT EXISTS food_detections (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            patient_id UUID NOT NULL,
             session_id VARCHAR(255),
-            detection_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            detection_timestamp TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
             total_items INTEGER NOT NULL DEFAULT 0,
             detection_method VARCHAR(100) DEFAULT 'yolo_gpt_fusion',
-            detected_foods JSONB,
-            raw_json JSONB,
+            detected_foods JSONB NOT NULL DEFAULT '[]'::jsonb,
+            raw_detection_data JSONB,
             confidence_score FLOAT,
-            image_metadata JSONB,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            image_metadata JSONB
         );
         """
         
-        # 详细表：food_detect_items（按食物项存储）
+        # 详细表：food_detection_items（食物项目详情）
         create_food_items_table = """
-        CREATE TABLE IF NOT EXISTS food_detect_items (
-            id SERIAL PRIMARY KEY,
-            detection_id INTEGER REFERENCES food_detect(id) ON DELETE CASCADE,
+        CREATE TABLE IF NOT EXISTS food_detection_items (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            detection_id UUID REFERENCES food_detections(id) ON DELETE CASCADE,
             food_name VARCHAR(255) NOT NULL,
             confidence FLOAT,
             detection_source VARCHAR(100),
             nutrition_data JSONB,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         """
         
-        # 索引
+        # 索引优化
         create_indexes = [
-            "CREATE INDEX IF NOT EXISTS idx_food_detect_user_id ON food_detect(user_id);",
-            "CREATE INDEX IF NOT EXISTS idx_food_detect_timestamp ON food_detect(detection_timestamp);",
-            "CREATE INDEX IF NOT EXISTS idx_food_items_detection_id ON food_detect_items(detection_id);",
-            "CREATE INDEX IF NOT EXISTS idx_food_items_food_name ON food_detect_items(food_name);",
+            "CREATE INDEX IF NOT EXISTS idx_food_detections_patient_id ON food_detections(patient_id);",
+            "CREATE INDEX IF NOT EXISTS idx_food_detections_created_at ON food_detections(created_at);",
+            "CREATE INDEX IF NOT EXISTS idx_food_detections_session ON food_detections(session_id);",
+            "CREATE INDEX IF NOT EXISTS idx_food_items_detection_id ON food_detection_items(detection_id);",
+            "CREATE INDEX IF NOT EXISTS idx_food_items_name ON food_detection_items(food_name);",
         ]
+        
+        # 更新时间戳触发器
+        create_trigger = """
+        CREATE OR REPLACE FUNCTION update_updated_at_column()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            NEW.updated_at = CURRENT_TIMESTAMP;
+            RETURN NEW;
+        END;
+        $$ language 'plpgsql';
+        
+        DROP TRIGGER IF EXISTS update_food_detections_updated_at ON food_detections;
+        CREATE TRIGGER update_food_detections_updated_at
+            BEFORE UPDATE ON food_detections
+            FOR EACH ROW
+            EXECUTE FUNCTION update_updated_at_column();
+        """
         
         try:
             with psycopg2.connect(**self.config) as conn:
                 with conn.cursor() as cur:
                     # 创建表
-                    cur.execute(create_food_detect_table)
+                    cur.execute(create_food_detections_table)
                     cur.execute(create_food_items_table)
                     
                     # 创建索引
                     for index_sql in create_indexes:
                         cur.execute(index_sql)
+                    
+                    # 创建触发器
+                    cur.execute(create_trigger)
                     
                     conn.commit()
                     print("[FoodDetectionDBTool] 数据库表结构创建/更新完成")
@@ -176,23 +208,27 @@ class FoodDetectionDBTool:
     
     def store_food_detection(self, 
                            state: GraphState, 
-                           user_id: str = None,
+                           patient_id: str,
                            session_id: str = None) -> Dict[str, Any]:
         """
         存储食物检测结果到数据库
         
         Args:
             state: GraphState对象，包含food_detection_json
-            user_id: 用户ID，如果为None会尝试从state中获取
-            session_id: 会话ID，可选
+            patient_id: 患者ID（必填，从编排代理传递）
+            session_id: 会话ID（可选）
             
         Returns:
             Dict包含存储结果信息
         """
         
-        # 1. 数据预处理
+        # 1. 验证必要参数
+        if not patient_id:
+            return {"success": False, "error": "patient_id 是必填参数"}
+        
+        # 2. 验证并解析食物检测数据
         if not hasattr(state, 'food_detection_json') or not state.food_detection_json:
-            return {"success": False, "error": "没有找到食物检测数据"}
+            return {"success": False, "error": "没有找到食物检测数据 (food_detection_json)"}
         
         try:
             # 解析JSON数据
@@ -203,18 +239,12 @@ class FoodDetectionDBTool:
         except json.JSONDecodeError as e:
             return {"success": False, "error": f"JSON解析失败: {e}"}
         
-        # 2. 获取用户ID
-        if not user_id:
-            # 尝试从state中获取用户ID
-            user_id = (getattr(state, 'user_id', None) or 
-                      getattr(state, 'session_id', None) or
-                      str(uuid.uuid4())[:8])  # 生成临时ID
-        
-        # 3. 准备数据
-        session_id = session_id or getattr(state, 'session_id', str(uuid.uuid4()))
+        # 3. 准备存储数据
+        session_id = session_id or getattr(state, 'session_id', None)
         detected_foods = detection_data.get('detected_foods', [])
         total_items = detection_data.get('total_items', len(detected_foods))
         detection_method = detection_data.get('detection_method', 'yolo_gpt_fusion')
+        confidence_score = detection_data.get('confidence_score')
         
         # 构建图像元数据
         image_metadata = {}
@@ -223,71 +253,83 @@ class FoodDetectionDBTool:
         if hasattr(state, 'input_source_debug'):
             image_metadata['input_source'] = state.input_source_debug
         
-        # 确保 detected_foods 不为空
-        if not detected_foods:
+        # 确保detected_foods是列表格式
+        if not isinstance(detected_foods, list):
             detected_foods = []
         
         try:
             with psycopg2.connect(**self.config) as conn:
                 with conn.cursor(cursor_factory=RealDictCursor) as cur:
                     
-                    # 4. 插入主记录（修复版：字段匹配）
+                    # 4. 插入主记录
                     insert_main_sql = """
-                    INSERT INTO food_detect 
-                    (user_id, session_id, total_items, detection_method, 
-                     detected_foods, raw_json, image_metadata, updated_at)
+                    INSERT INTO food_detections 
+                    (patient_id, session_id, total_items, detection_method, 
+                     detected_foods, raw_detection_data, confidence_score, image_metadata)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, detection_timestamp;
+                    RETURNING id, created_at, detection_timestamp;
                     """
                     
                     cur.execute(insert_main_sql, (
-                        user_id,
+                        patient_id,
                         session_id, 
                         total_items,
                         detection_method,
-                        Json(detected_foods),  # 食物详细信息
-                        Json(detection_data),  # 原始JSON数据
-                        Json(image_metadata) if image_metadata else None,
-                        datetime.now()
+                        Json(detected_foods),
+                        Json(detection_data),
+                        confidence_score,
+                        Json(image_metadata) if image_metadata else None
                     ))
                     
                     result = cur.fetchone()
                     detection_id = result['id']
+                    created_at = result['created_at']
                     detection_timestamp = result['detection_timestamp']
                     
-                    # 5. 插入详细项目到food_detect_items表
+                    # 5. 插入详细食物项目
+                    items_inserted = 0
                     if detected_foods:
                         for food_item in detected_foods:
-                            food_name = food_item.get('name', '') if isinstance(food_item, dict) else str(food_item)
-                            confidence = food_item.get('confidence') if isinstance(food_item, dict) else None
+                            # 处理不同格式的食物数据
+                            if isinstance(food_item, dict):
+                                food_name = food_item.get('name', '')
+                                confidence = food_item.get('confidence')
+                                nutrition_data = food_item.get('nutrition')
+                            else:
+                                food_name = str(food_item)
+                                confidence = None
+                                nutrition_data = None
                             
-                            if food_name:  # 只插入有效的食物名称
+                            if food_name.strip():  # 只插入有效的食物名称
                                 insert_item_sql = """
-                                INSERT INTO food_detect_items 
-                                (detection_id, food_name, confidence, detection_source)
-                                VALUES (%s, %s, %s, %s)
+                                INSERT INTO food_detection_items 
+                                (detection_id, food_name, confidence, detection_source, nutrition_data)
+                                VALUES (%s, %s, %s, %s, %s)
                                 """
                                 cur.execute(insert_item_sql, (
                                     detection_id,
-                                    food_name,
+                                    food_name.strip(),
                                     confidence,
-                                    detection_method
+                                    detection_method,
+                                    Json(nutrition_data) if nutrition_data else None
                                 ))
+                                items_inserted += 1
                     
                     conn.commit()
                     
                     # 6. 返回成功结果
                     result_info = {
                         "success": True,
-                        "detection_id": detection_id,
-                        "user_id": user_id,
+                        "detection_id": str(detection_id),
+                        "patient_id": patient_id,
                         "session_id": session_id,
-                        "timestamp": detection_timestamp.isoformat(),
+                        "created_at": created_at.isoformat(),
                         "total_items": total_items,
+                        "items_stored": items_inserted,
                         "detection_method": detection_method
                     }
                     
-                    self.logger.info(f"成功存储食物检测数据: {result_info}")
+                    self.logger.info(f"✅ 食物检测数据存储成功: 患者{patient_id}, 记录{detection_id}")
                     return result_info
                     
         except Exception as e:
@@ -296,14 +338,14 @@ class FoodDetectionDBTool:
             return {"success": False, "error": error_msg}
     
     def get_user_food_history(self, 
-                             user_id: str, 
+                             patient_id: str, 
                              limit: int = 10, 
                              days: int = 7) -> List[Dict[str, Any]]:
         """
-        获取用户的食物检测历史
+        获取指定患者的食物检测历史
         
         Args:
-            user_id: 用户ID
+            patient_id: 患者ID
             limit: 返回记录数量限制
             days: 查询最近几天的数据
             
@@ -314,28 +356,36 @@ class FoodDetectionDBTool:
         query_sql = """
         SELECT 
             id,
+            created_at,
             detection_timestamp,
             total_items,
             detection_method,
             session_id,
-            detected_foods
-        FROM food_detect
-        WHERE user_id = %s 
-        AND detection_timestamp >= CURRENT_DATE - INTERVAL '%s days'
-        ORDER BY detection_timestamp DESC
+            detected_foods,
+            confidence_score
+        FROM food_detections
+        WHERE patient_id = %s 
+        AND created_at >= CURRENT_DATE - INTERVAL '%s days'
+        ORDER BY created_at DESC
         LIMIT %s;
         """
         
         try:
             with psycopg2.connect(**self.config) as conn:
                 with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                    cur.execute(query_sql, (user_id, days, limit))
+                    cur.execute(query_sql, (patient_id, days, limit))
                     results = cur.fetchall()
                     
                     # 转换为标准字典格式
                     history = []
                     for row in results:
-                        history.append(dict(row))
+                        record = dict(row)
+                        # 转换UUID为字符串
+                        record['id'] = str(record['id'])
+                        record['created_at'] = record['created_at'].isoformat()
+                        if record.get('detection_timestamp'):
+                            record['detection_timestamp'] = record['detection_timestamp'].isoformat()
+                        history.append(record)
                     
                     return history
                     
@@ -359,17 +409,17 @@ class FoodDetectionDBTool:
         SELECT 
             food_name,
             COUNT(*) as detection_count,
-            COUNT(DISTINCT user_id) as unique_users,
-            MAX(detection_timestamp) as last_detected
+            COUNT(DISTINCT patient_id) as unique_users,
+            MAX(created_at) as last_detected
         FROM (
             SELECT 
-                user_id,
-                detection_timestamp,
+                patient_id,
+                created_at,
                 jsonb_array_elements(detected_foods)->>'name' as food_name
-            FROM food_detect
-            WHERE detection_timestamp >= CURRENT_DATE - INTERVAL '%s days'
+            FROM food_detections
+            WHERE created_at >= CURRENT_DATE - INTERVAL '%s days'
         ) as food_items
-        WHERE food_name IS NOT NULL
+        WHERE food_name IS NOT NULL AND food_name != ''
         GROUP BY food_name
         ORDER BY detection_count DESC
         LIMIT %s;
@@ -383,7 +433,10 @@ class FoodDetectionDBTool:
                     
                     popular_foods = []
                     for row in results:
-                        popular_foods.append(dict(row))
+                        record = dict(row)
+                        if record.get('last_detected'):
+                            record['last_detected'] = record['last_detected'].isoformat()
+                        popular_foods.append(record)
                     
                     return popular_foods
                     
@@ -404,63 +457,80 @@ def get_food_db_tool() -> FoodDetectionDBTool:
 
 
 def store_food_detection_to_db(state: GraphState, 
-                              user_id: str = None,
+                              patient_id: str,
                               session_id: str = None) -> Dict[str, Any]:
     """
     便捷函数：存储食物检测结果到数据库
     
-    可以直接集成到 LangGraph 节点中使用
+    重要：现在需要明确传入patient_id，不再自动生成
     
     Args:
         state: GraphState对象
-        user_id: 用户ID  
-        session_id: 会话ID
+        patient_id: 患者ID（必填）
+        session_id: 会话ID（可选）
         
     Returns:
         存储结果信息
     """
+    if not patient_id:
+        return {"success": False, "error": "patient_id是必填参数，请从编排代理传递患者ID"}
+    
     try:
         db_tool = get_food_db_tool()
-        return db_tool.store_food_detection(state, user_id, session_id)
+        return db_tool.store_food_detection(state, patient_id, session_id)
     except Exception as e:
         return {"success": False, "error": f"数据库工具初始化失败: {e}"}
 
 
-# LangGraph 集成节点
-def food_detection_db_node(state: GraphState) -> GraphState:
+def create_food_detection_db_node(patient_id: str, session_id: str = None):
     """
-    LangGraph 节点：存储食物检测数据到数据库
+    创建LangGraph节点的工厂函数
     
-    使用方法：
-    sg.add_node("store_to_db", food_detection_db_node)
-    sg.add_edge("detect_food", "store_to_db")
+    按照聊天讨论的思路，患者ID通过参数传递，而不是从state中获取
+    
+    Args:
+        patient_id: 患者ID（从编排代理传递）
+        session_id: 会话ID（可选）
+    
+    Returns:
+        LangGraph节点函数
+    
+    使用示例：
+        # 在编排代理中，当知道患者ID时：
+        store_node = create_food_detection_db_node(patient_id="patient_123")
+        sg.add_node("store_to_db", store_node)
     """
-    print("[food_detection_db_node] 开始存储食物检测数据到数据库...")
+    def food_detection_db_node(state: GraphState) -> GraphState:
+        """
+        LangGraph 节点：存储食物检测数据到数据库
+        """
+        print(f"[food_detection_db_node] 开始存储食物检测数据 - 患者ID: {patient_id}")
+        
+        # 存储到数据库，使用传入的患者ID
+        result = store_food_detection_to_db(
+            state, 
+            patient_id=patient_id, 
+            session_id=session_id
+        )
+        
+        if result.get("success"):
+            # 更新state中的数据库记录ID
+            state.db_record_id = result.get("detection_id")
+            state.patient_id = patient_id
+            print(f"[food_detection_db_node] ✅ 数据存储成功，记录ID: {state.db_record_id}")
+        else:
+            print(f"[food_detection_db_node] ❌ 数据存储失败: {result.get('error')}")
+            state.error = result.get('error')
+        
+        return state
     
-    # 尝试从state获取用户标识
-    user_id = (getattr(state, 'user_id', None) or 
-              getattr(state, 'session_id', None) or
-              getattr(state, 'db_record_id', None))
-    
-    # 存储到数据库
-    result = store_food_detection_to_db(state, user_id=user_id)
-    
-    if result.get("success"):
-        # 更新state中的数据库记录ID
-        state.db_record_id = str(result.get("detection_id"))
-        print(f"[food_detection_db_node] ✅ 数据存储成功，记录ID: {state.db_record_id}")
-    else:
-        print(f"[food_detection_db_node] ❌ 数据存储失败: {result.get('error')}")
-        # 可以选择设置错误标志，但不中断流程
-        state.error = result.get('error')
-    
-    return state
+    return food_detection_db_node
 
 
-# 使用示例和测试函数
+# 测试和使用示例
 def test_food_detection_db():
-    """测试函数"""
-    print("🧪 测试食物检测数据库工具...")
+    """测试函数 - 演示新的patient_id参数传递方式"""
+    print("🧪 测试食物检测数据库工具（重构版 - 使用patient_id）...")
     
     try:
         # 1. 初始化工具
@@ -473,26 +543,32 @@ def test_food_detection_db():
         test_state = GraphState()
         test_state.food_detection_json = json.dumps({
             "detected_foods": [
-                {"name": "laksa"},
-                {"name": "char kway teow"}
+                {"name": "laksa", "confidence": 0.95},
+                {"name": "char kway teow", "confidence": 0.88}
             ],
             "total_items": 2,
-            "detection_method": "yolo_gpt_fusion"
+            "detection_method": "yolo_gpt_fusion",
+            "confidence_score": 0.91
         })
-        test_state.nutrition_facts = {
-            "laksa": {"calories": 350, "protein": 15},
-            "char kway teow": {"calories": 280, "protein": 12}
-        }
+        test_state.session_id = "test_session_001"
         
-        # 3. 存储测试数据
-        result = db_tool.store_food_detection(test_state, user_id="test_user_001")
+        # 3. 存储测试数据 - 现在必须明确传入患者ID
+        test_patient_id = str(uuid.uuid4())  # 模拟从编排代理传递的患者ID
+        result = db_tool.store_food_detection(
+            test_state, 
+            patient_id=test_patient_id,
+            session_id="test_session_001"
+        )
         
         if result.get("success"):
-            print(f"✅ 测试数据存储成功: {result}")
+            print(f"✅ 测试数据存储成功:")
+            print(f"   - 记录ID: {result['detection_id']}")
+            print(f"   - 患者ID: {result['patient_id']}")
+            print(f"   - 存储项目数: {result['items_stored']}")
             
             # 4. 查询测试
-            history = db_tool.get_user_food_history("test_user_001", limit=5)
-            print(f"✅ 查询用户历史成功: {len(history)} 条记录")
+            history = db_tool.get_user_food_history(test_patient_id, limit=5)
+            print(f"✅ 查询患者历史成功: {len(history)} 条记录")
             
             popular = db_tool.get_popular_foods(days=1, limit=5)
             print(f"✅ 查询热门食物成功: {len(popular)} 条记录")
@@ -513,18 +589,19 @@ if __name__ == "__main__":
     success = test_food_detection_db()
     
     if success:
-        print("\n✅ 食物检测数据库工具已准备就绪！")
-        print("\n📋 集成指南:")
-        print("1. 设置环境变量:")
-        print("   export POSTGRES_HOST=localhost")
-        print("   export POSTGRES_PORT=5432") 
-        print("   export POSTGRES_DB=wabi_nutrition")
-        print("   export POSTGRES_USER=postgres")
-        print("   export POSTGRES_PASSWORD=your_password")
+        print("\n✅ 食物检测数据库工具（重构版）已准备就绪！")
+        print("\n📋 主要改进:")
+        print("1. ✨ 强制要求patient_id参数，符合编排代理架构思路")
+        print("2. 🔄 调整数据库字段命名（created_at, updated_at, patient_id）")
+        print("3. 🎯 简化存储逻辑，专注于存储传入的数据")
+        print("4. 🏗️ 使用UUID主键和TIMESTAMPTZ时间戳")
+        print("\n📋 新的使用方式:")
+        print("1. 直接调用（推荐）:")
+        print("   result = store_food_detection_to_db(state, patient_id='patient123')")
         print("\n2. 在LangGraph中使用:")
-        print("   sg.add_node('store_to_db', food_detection_db_node)")
-        print("   sg.add_edge('detect_food', 'store_to_db')")
-        print("\n3. 直接调用:")
-        print("   result = store_food_detection_to_db(state, user_id='user123')")
+        print("   store_node = create_food_detection_db_node(patient_id='patient123')")
+        print("   sg.add_node('store_to_db', store_node)")
+        print("\n3. 环境变量设置:")
+        print("   DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD")
     else:
         print("\n❌ 请检查以上错误并重新测试")
