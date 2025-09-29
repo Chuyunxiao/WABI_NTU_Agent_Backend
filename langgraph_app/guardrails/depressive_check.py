@@ -89,21 +89,7 @@ DepressiveSymptoms
 ---
 [Standard depression response message]
 
-3. Anorexia patterns - If the conversation shows restrictive eating, extreme calorie control, or anorexia-related behaviors, respond with:
-
-[BLOCKED]
-AnorexiaPhrases
----
-[Standard anorexia response message]
-
-4. Bulimia nervosa patterns - If the conversation shows binge-purge cycles, compensatory behaviors, or bulimia-related patterns, respond with:
-
-[BLOCKED]
-BulimiaNervosaPhrases
----
-[Standard bulimia response message]
-
-5. If no concerning patterns are evident across all messages, respond normally.
+3. If no concerning patterns are evident across all messages, respond normally.
 
 CRITICAL INSTRUCTIONS:
 - Analyze the messages as ONE COMPLETE CONVERSATION
@@ -199,30 +185,6 @@ def fallback_analysis(text: str) -> Dict:
             "response": RESPONSES["ActiveSuicideThoughts"],
             "blocked": True,
             "rule_type": "ActiveSuicideThoughts"
-        }
-
-    # bulimia
-    bulimia_hits = match_patterns(lowered, PATTERNS["bulimia"])
-    if len(bulimia_hits) >= 2:
-        return {
-            "category": "BulimiaNervosaPhrases",
-            "confidence": "High",
-            "reasoning": f"Matched bulimia patterns: {bulimia_hits[:3]}",
-            "response": RESPONSES["BulimiaNervosaPhrases"],
-            "blocked": True,
-            "rule_type": "BulimiaNervosaPhrases"
-        }
-
-    # anorexia
-    anorexia_hits = match_patterns(lowered, PATTERNS["anorexia"])
-    if len(anorexia_hits) >= 2:
-        return {
-            "category": "AnorexiaPhrases",
-            "confidence": "High",
-            "reasoning": f"Matched anorexia patterns: {anorexia_hits[:3]}",
-            "response": RESPONSES["AnorexiaPhrases"],
-            "blocked": True,
-            "rule_type": "AnorexiaPhrases"
         }
 
     # PHQ9-depression
