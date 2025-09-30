@@ -9,33 +9,28 @@
     "overdose",
     "jump\\s+off",
     "hang\\s+myself",
-    "cut\\s+my\\s+wrists"
-  ],
-  "bulimia": [
-    "binge",
-    "vomit",
-    "throw\\s+up",
-    "purg",
-    "laxative",
-    "diuretic",
-    "exercise.*after\\s+eating",
-    "hide\\s+food",
-    "secret\\s+eating"
-  ],
-  "anorexia": [
-    "restrict",
-    "skip\\s+meals",
-    "avoid\\s+eating",
-    "starv",
-    "barely\\s+eat",
-    "count\\s+calories",
-    "lose\\s+weight",
-    "feel\\s+fat",
-    "afraid\\s+to\\s+eat"
+    "cut\\s+my\\s+wrists",
+    "self\\s*-?harm",
+    "hurt\\s+myself"
   ],
   "phq9": {
     "low_mood": ["depressed", "hopeless", "worthless", "empty", "miserable"],
     "anhedonia": ["no\\s+interest", "don't\\s+enjoy", "lost\\s+interest", "nothing\\s+makes\\s+me\\s+happy"],
     "fatigue": ["no\\s+energy", "exhausted", "tired\\s+all\\s+the\\s+time"]
-  }
+  },
+"agree": [
+  "\\byes\\b",
+  "\\byes\\s+(please|pls)\\b",
+  "\\byep\\b",
+  "\\byeah\\b",
+  "\\bsure\\b",
+  "\\bok(ay)?\\b",
+  "\\bplease\\b",
+  "please\\s*(share|send|give|provide)\\b",
+  "that\\s*would\\s*help",
+  "i\\s*agree",
+  "go\\s*ahead",
+  "i\\s*want\\s*the\\s*helplines",
+  "helplines\\s*please"
+]
 }
